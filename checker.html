@@ -2,7 +2,7 @@
 <html lang="zh-TW">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-j5dotHVE6E4a+fkyIj5DNzZfzt7ycFlp5/KRO2LlcSA=' 'sha256-pn/pM7ezZfa02XZjfK8GbgqGnbRxQ7f34EI14FT1JL4=' 'sha256-RYXTp1GHzsCKxlRtLbuLqvozwWychzz8lbwQU2q1KnE='; style-src 'unsafe-inline'; img-src blob: data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-xKJOOPzAEH2EemLS+8YjdsF6RNVsxKFtHwShonmE27g=' 'sha256-pn/pM7ezZfa02XZjfK8GbgqGnbRxQ7f34EI14FT1JL4=' 'sha256-RYXTp1GHzsCKxlRtLbuLqvozwWychzz8lbwQU2q1KnE='; style-src 'unsafe-inline'; img-src blob: data:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>上架素材規範檢查工具</title>
 <style>
@@ -739,49 +739,29 @@ function parseFiles(fileList) {
     products[productKey].categories[category].push({ file, basename });
   };
 
+  const entries = [];
+  const productRoots = new Set();
+  const categoryFolder = /^(main|images|images-1000)$/i;
   for (const file of fileList) {
-    const path = file.webkitRelativePath || file.name;
-    const parts = path.split('/');
-    const basename = parts[parts.length - 1];
+    const parts = (file.webkitRelativePath || file.name).split('/').filter(Boolean);
+    const basename = parts.pop();
+    if (SKIP_NAMES.test(basename) || /\.(psd|psb)$/i.test(basename)) continue;
+    if (!IMAGE_EXTS.test(basename) && !(file.type || '').startsWith('image/') &&
+        !/\.(webp|gif|avif|bmp|tiff?|svg|heic)$/i.test(basename)) continue;
+    const categoryIndex = parts.findIndex(p => categoryFolder.test(p));
+    if (parts.some((p, i) => SKIP_DIRS.test(p) && !(p === '素材' && i === 0))) continue;
+    if (categoryIndex >= 0) productRoots.add(parts.slice(0, categoryIndex).join('/'));
+    entries.push({file, parts, basename});
+  }
 
-    // Skip unwanted files
-    if (SKIP_NAMES.test(basename)) continue;
-    if (!IMAGE_EXTS.test(basename) && !(/^(image\/)/.test(file.type) || /\.(webp|gif|avif|bmp|tiff?|svg|heic)$/i.test(basename))) continue;
-
-    // Skip source/sorce directories anywhere in path
-    const isInSkipDir = parts.slice(0, -1).some(p => SKIP_DIRS.test(p));
-    if (isInSkipDir) continue;
-
-    // Determine folder depth
-    // parts[0] = root (either collection or product)
-    // If depth >= 3 and parts[1] looks like a product (has main/, images/ etc) use that
-    // We try to detect: is parts[0] a collection folder?
-    // Strategy: if parts.length === 2, parts[0] is the product
-    // if parts.length >= 3, parts[0] is collection, parts[1] is product
-    // We'll group by detecting the level where known subfolders appear
-
-    let productIdx, subpathParts;
-
-    if (parts.length <= 2) {
-      // file directly in root: root/filename &#x2192; treat root as product
-      productIdx = 0;
-      subpathParts = parts.length === 1 ? parts : parts.slice(1);
-    } else {
-      // Heuristic: if parts[1] is a known subfolder name, parts[0] is the product
-      const knownSubfolders = /^(main|images|images-1000)$/i;
-      if (knownSubfolders.test(parts[1])) {
-        productIdx = 0;
-        subpathParts = parts.slice(1);
-      } else {
-        // parts[0] = collection, parts[1] = product
-        productIdx = 1;
-        subpathParts = parts.slice(2);
-      }
-    }
-
-    const productName = parts.length === 1 ? '未分類圖片' : parts[productIdx];
-    const productKey = parts.length === 1 ? '' : parts.slice(0, productIdx + 1).join('/');
-    const subpath = subpathParts.join('/');
+  for (const {file, parts, basename} of entries) {
+    let depth = parts.length;
+    while (depth > 0 && !productRoots.has(parts.slice(0, depth).join('/'))) depth--;
+    if (depth === 0 && !productRoots.has('')) depth = parts.length;
+    const productKey = parts.slice(0, depth).join('/');
+    const productName = parts[depth - 1] || '本次加入的商品';
+    const subpathParts = [...parts.slice(depth), basename];
+    const folder = subpathParts.slice(0, -1).join('/').toLowerCase();
 
     // Categorize
     let category = 'unknown';
@@ -795,22 +775,19 @@ function parseFiles(fileList) {
       else if (/^all-/i.test(basename)) category = 'other';
       else category = 'rootUnknown';
     } else {
-      const sub = subpath.toLowerCase();
-      // Check if in a skip dir inside product
-      const inSkip = subpathParts.slice(0, -1).some(p => SKIP_DIRS.test(p));
-      if (inSkip) continue;
 
-      if (sub.startsWith('main/') && (sub.includes('/情境/') || sub.includes('/situation/'))) {
+
+      if (['main/情境','main/situation'].includes(folder)) {
         category = 'situation';
-      } else if (sub.startsWith('main/') && (sub.includes('/去背/') || sub.includes('/白背/') || sub.includes('/background/'))) {
+      } else if (['main/去背','main/白背','main/background'].includes(folder)) {
         category = 'removeBackground';
-      } else if (sub.startsWith('main/')) {
+      } else if (folder === 'main') {
         if (/-600-main\.(?:jpe?g|png)$/i.test(basename)) category = 'main600';
         else if (/-1000-main\.(?:jpe?g|png)$/i.test(basename)) category = 'main1000';
         else category = 'mainUnknown';
-      } else if (sub.startsWith('images-1000/')) {
+      } else if (folder === 'images-1000') {
         category = 'images1000';
-      } else if (sub.startsWith('images/')) {
+      } else if (folder === 'images') {
         category = 'images';
       } else {
         category = 'unknown';
@@ -864,17 +841,17 @@ async function checkProduct(productData, onProgress) {
         errors.push(`高度 ${dims.h}px 超出上限 ${rules.maxH}px（應為 ${rules.maxH}px 以內）`);
       }
       if (rules.minKB && kb < rules.minKB) {
-        errors.push(`檔案過小：${fmt(kb)}（下限 ${rules.minKB} KB）`);
+        errors.push(`檔案過小：${kb} KB（下限 ${rules.minKB} KB）`);
       }
       if (rules.maxKB && kb > rules.maxKB) {
-        errors.push(`檔案過大：${fmt(kb)}（上限 ${fmtKB(rules.maxKB)}）`);
+        errors.push(`檔案過大：${kb} KB（上限 ${fmtKB(rules.maxKB)}）`);
       }
       checked.push({ name: basename, size: file.size, kb, w: dims.w, h: dims.h, errors });
     }
     return checked;
   }
 
-  function fmtKB(kb) { return kb >= 1024 ? (kb/1024).toFixed(0) + ' MB' : kb + ' KB'; }
+  function fmtKB(kb) { return kb >= 1000 ? (kb/1000).toFixed(0) + ' MB' : kb + ' KB'; }
 
   function verifySequence(files, suffix, letters = false, singleBare = false) {
     const seen = new Set();
@@ -1000,7 +977,7 @@ async function checkProduct(productData, onProgress) {
     if (files.length === 0) genErrors.push('缺少最外層內文圖（品號-all_01）');
     results.push({
       id: 'all', label: '最外層內文圖 (all)', tag: 'required',
-      spec: '寬 1000px｜高 9000px 以內｜2 MB 以內｜資料夾：最外層｜檔名：品號-all_01｜超過 9000px 切兩張（單張時可用品號-all）',
+      spec: '寬 1000px｜高 9000px 以內｜2 MB 以內｜資料夾：最外層｜檔名：品號-all_01｜超過 9000px 須分切（單張時可用品號-all）',
       files, genErrors,
       status: files.length === 0 ? 'missing' : (genErrors.length + files.filter(f=>f.errors.length).length > 0 ? 'fail' : 'pass')
     });
@@ -1014,7 +991,7 @@ async function checkProduct(productData, onProgress) {
     if (files.length === 0) genErrors.push('缺少最外層內文圖（品號-960all_01）');
     results.push({
       id: 'all960', label: '最外層內文圖 (960all)', tag: 'required',
-      spec: '寬 960px｜高 9000px 以內｜2 MB 以內｜資料夾：最外層｜檔名：品號-960all_01｜超過 9000px 切兩張（單張時可用品號-960all）',
+      spec: '寬 960px｜高 9000px 以內｜2 MB 以內｜資料夾：最外層｜檔名：品號-960all_01｜超過 9000px 須分切（單張時可用品號-960all）',
       files, genErrors,
       status: files.length === 0 ? 'missing' : (genErrors.length + files.filter(f=>f.errors.length).length > 0 ? 'fail' : 'pass')
     });
@@ -1051,6 +1028,10 @@ async function checkProduct(productData, onProgress) {
       status = (genErrors.length + files.filter(f=>f.errors.length).length > 0) ? 'fail' : 'pass';
     }
     if (isRequired && files.length === 0) status = 'fail';
+    if (!isRequired && !files.length && imagesFiles.some(f => !f.w || !f.h)) {
+      status = 'warn';
+      genInfos.push('部分內文圖無法讀取，尚無法判定是否須提供蝦皮圖。');
+    }
 
     results.push({
       id: 'images1000', label: '正方形內文圖 (images-1000/) 蝦皮用', tag: isRequired ? 'conditional' : 'optional',
@@ -1150,7 +1131,8 @@ function renderProduct(productName, catResults, idx) {
       const toShow = cat.files.filter(f => f.errors?.length);
       if (toShow.length > 0) {
         fileListHtml = '<div class="file-list">' + toShow.map(f => {
-          const meta = f.w ? `${f.w}×${f.h}px · ${fmt(f.kb)}` : fmtBytes(f.size);
+          const listingSize = f.kb >= 1000 ? (f.kb / 1000).toFixed(3) + ' MB' : f.kb + ' KB';
+          const meta = f.w ? `${f.w}×${f.h}px · ${listingSize}` : listingSize;
           const errHtml = f.errors.length > 0
             ? '<div class="file-entry-errors">' + f.errors.map(e => `<div class="error-item">${escapeHtml(e)}</div>`).join('') + '</div>'
             : '';
