@@ -2,7 +2,7 @@
 <html lang="zh-TW">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-xKJOOPzAEH2EemLS+8YjdsF6RNVsxKFtHwShonmE27g=' 'sha256-pn/pM7ezZfa02XZjfK8GbgqGnbRxQ7f34EI14FT1JL4=' 'sha256-RYXTp1GHzsCKxlRtLbuLqvozwWychzz8lbwQU2q1KnE='; style-src 'unsafe-inline'; img-src blob: data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-/nZoG5QqYeb2BD2M/Tr0L+RVLYrNCnsbRQg5acMYVHs=' 'sha256-pn/pM7ezZfa02XZjfK8GbgqGnbRxQ7f34EI14FT1JL4=' 'sha256-RYXTp1GHzsCKxlRtLbuLqvozwWychzz8lbwQU2q1KnE='; style-src 'unsafe-inline'; img-src blob: data:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>上架素材規範檢查工具</title>
 <style>
@@ -820,8 +820,8 @@ async function checkProduct(productData, onProgress) {
       onProgress && onProgress(done / Math.max(total, 1));
       const errors = [];
 
-      if (!/^[A-Za-z0-9_-]+\.[A-Za-z0-9]+$/.test(basename)) {
-        errors.push(`檔名僅可使用半形英數、連字號、底線與副檔名：「${basename}」`);
+      if (!/^[A-Za-z0-9_~-]+\.[A-Za-z0-9]+$/.test(basename)) {
+        errors.push(`檔名僅可使用半形英數、連字號、底線、~ 與副檔名：「${basename}」`);
       }
       if (!IMAGE_EXTS.test(basename)) errors.push('請使用 JPG 或 PNG 圖檔');
       if (!dims.w || !dims.h) errors.push('無法讀取圖片，請確認檔案完整且格式正確');
@@ -1042,7 +1042,7 @@ async function checkProduct(productData, onProgress) {
 
   if (cats.other.length) {
     const files = await checkFiles(cats.other, {exactW: 1000, exactH: 1000, minKB: 200, maxKB: 400,
-      filename: /^all-[a-z0-9][a-z0-9_-]*\.(?:png|jpe?g)$/i, filenameHint: 'all-用途代稱'});
+      filename: /^all-[a-z0-9~][a-z0-9_~-]*\.(?:png|jpe?g)$/i, filenameHint: 'all-用途代稱'});
     const genErrors = files.length > 3 ? ['其他用途圖最多 3 張'] : [];
     results.push({id: 'other', label: '其他用途圖', tag: 'optional', files, genErrors,
       spec: '1000×1000px｜200～400 KB｜1～3 張｜多張尺寸圖須合併',
@@ -1061,7 +1061,7 @@ async function checkProduct(productData, onProgress) {
   if (cats.rootUnknown.length + cats.unknown.length > 0) {
     const files = [...cats.rootUnknown, ...cats.unknown].map(({ file, basename }) => ({
       name: basename, size: file.size, kb: bytesToKB(file.size), w: 0, h: 0,
-      errors: ['無法辨識此檔案用途，請確認位置及命名', ...(/^[A-Za-z0-9_-]+\.[A-Za-z0-9]+$/.test(basename) ? [] : ['檔名須使用半形英數及規定符號'])]
+      errors: ['無法辨識此檔案用途，請確認位置及命名', ...(/^[A-Za-z0-9_~-]+\.[A-Za-z0-9]+$/.test(basename) ? [] : ['檔名須使用半形英數及規定符號'])]
     }));
     results.push({
       id: 'rootUnknown', label: '無法分類的圖片', tag: 'optional',
