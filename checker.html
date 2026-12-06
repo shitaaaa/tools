@@ -2,7 +2,7 @@
 <html lang="zh-TW">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-/nZoG5QqYeb2BD2M/Tr0L+RVLYrNCnsbRQg5acMYVHs=' 'sha256-pn/pM7ezZfa02XZjfK8GbgqGnbRxQ7f34EI14FT1JL4=' 'sha256-RYXTp1GHzsCKxlRtLbuLqvozwWychzz8lbwQU2q1KnE='; style-src 'unsafe-inline'; img-src blob: data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-LOZL5BvF807tRMxIHTaC0kEJ8TAkvvJw3506kTR7j80=' 'sha256-pn/pM7ezZfa02XZjfK8GbgqGnbRxQ7f34EI14FT1JL4=' 'sha256-RYXTp1GHzsCKxlRtLbuLqvozwWychzz8lbwQU2q1KnE='; style-src 'unsafe-inline'; img-src blob: data:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>上架素材規範檢查工具</title>
 <style>
@@ -720,6 +720,9 @@ async function getImageDimensions(file) {
 }
 
 // ─── Parse folder structure ───────────────────────────────────────
+// The first main visual has no suffix. Later visuals use _02, _03, …, _100.
+const mainVisualName = /-(600|1000)-main(?:_(?:0[2-9]|[1-9]\d+))?\.(?:jpe?g|png)$/i;
+
 function parseFiles(fileList) {
   // Build: { productKey: { productName, categories: { ... } } }
   const products = Object.create(null);
@@ -782,9 +785,8 @@ function parseFiles(fileList) {
       } else if (['main/去背','main/白背','main/background'].includes(folder)) {
         category = 'removeBackground';
       } else if (folder === 'main') {
-        if (/-600-main\.(?:jpe?g|png)$/i.test(basename)) category = 'main600';
-        else if (/-1000-main\.(?:jpe?g|png)$/i.test(basename)) category = 'main1000';
-        else category = 'mainUnknown';
+        const match = mainVisualName.exec(basename);
+        category = match ? 'main' + match[1] : 'mainUnknown';
       } else if (folder === 'images-1000') {
         category = 'images1000';
       } else if (folder === 'images') {
@@ -888,13 +890,13 @@ async function checkProduct(productData, onProgress) {
     results.push({
       id: 'main600', label: '主圖 600×600', tag: 'required',
       files: files600, genErrors: genErrors600,
-      spec: '尺寸 600×600px｜50～400 KB｜資料夾：main/｜檔名：品號-600-main',
+      spec: '尺寸 600×600px｜50～400 KB｜資料夾：main/｜檔名：品號-600-main（第二款起加 _02、_03…）',
       status: files600.length === 0 ? 'missing' : (genErrors600.length + files600.filter(f=>f.errors.length).length > 0 ? 'fail' : 'pass')
     });
     results.push({
       id: 'main1000', label: '主圖 1000×1000', tag: 'required',
       files: files1000, genErrors: genErrors1000,
-      spec: '尺寸 1000×1000px｜50～400 KB｜資料夾：main/｜檔名：品號-1000-main｜床墊需含官網主圖及情境主圖',
+      spec: '尺寸 1000×1000px｜50～400 KB｜資料夾：main/｜檔名：品號-1000-main（第二款起加 _02、_03…）｜床墊需含官網主圖及情境主圖',
       status: files1000.length === 0 ? 'missing' : (genErrors1000.length + files1000.filter(f=>f.errors.length).length > 0 ? 'fail' : 'pass')
     });
   }
@@ -1051,8 +1053,8 @@ async function checkProduct(productData, onProgress) {
 
   if (cats.mainUnknown.length > 0) {
     const files = await checkFiles(cats.mainUnknown, {
-      filename: /-(?:600|1000)-main\.(?:jpe?g|png)$/i,
-      minKB: 50, maxKB: 400, filenameHint: '品號-600-main 或 品號-1000-main'
+      filename: mainVisualName,
+      minKB: 50, maxKB: 400, filenameHint: '以 -600-main 或 -1000-main 結尾，第二款起加 _02、_03…'
     });
     results.push({ id: 'mainUnknown', label: '主圖檔名待修正', tag: 'required', files, genErrors: [], status: 'fail' });
   }
