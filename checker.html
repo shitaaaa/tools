@@ -2,7 +2,7 @@
 <html lang="zh-TW">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-R7HE53kC8df9CAVbl+cbjLLw2fRNuwISmqCjvJ+WEHw=' 'sha256-pn/pM7ezZfa02XZjfK8GbgqGnbRxQ7f34EI14FT1JL4=' 'sha256-RYXTp1GHzsCKxlRtLbuLqvozwWychzz8lbwQU2q1KnE='; style-src 'unsafe-inline'; img-src blob: data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-j5dotHVE6E4a+fkyIj5DNzZfzt7ycFlp5/KRO2LlcSA=' 'sha256-pn/pM7ezZfa02XZjfK8GbgqGnbRxQ7f34EI14FT1JL4=' 'sha256-RYXTp1GHzsCKxlRtLbuLqvozwWychzz8lbwQU2q1KnE='; style-src 'unsafe-inline'; img-src blob: data:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>上架素材規範檢查工具</title>
 <style>
@@ -579,6 +579,7 @@
       <p class="drop-hint">可檢查主圖、情境圖、去背 PNG／JPG、內文圖及正方形內文圖。</p>
     </div>
 
+    <div id="listingQueue" hidden><span id="listingCount" aria-live="polite"></span> <button class="pending-confirm-btn" id="listingStart" type="button">開始檢查</button></div>
     <div id="progressArea">
       <div class="progress-label">
         <span id="progressText">分析中…</span>
@@ -598,7 +599,7 @@
       <button class="btn-reset" id="resetAppButton">&#x21A9; 重新上傳</button>
     </div>
 
-    <p class="manual-note"><strong>請人工確認浮水印、床墊主圖版本及內文圖內容。</strong></p>
+    <p class="manual-note"><strong>請人工確認床墊主圖版本、壓標、壓框及內文圖內容。</strong></p>
     <div id="results"></div>
 
   </div><!-- /tab-listing -->
@@ -684,7 +685,6 @@
 <script>
 // ─── Skip patterns ────────────────────────────────────────────────
 const SKIP_NAMES = /^(\.DS_Store|Thumbs\.db|desktop\.ini|\._.*)$/i;
-const SKIP_EXTS  = /\.(psd|psb|ai|eps|indd|xd|sketch|fig|tif|tiff|bmp|webp|svg|pdf|xlsx?|docx?|zip|rar|7z)$/i;
 const SKIP_DIRS  = /^(source|sorce|src|素材|\.git|__MACOSX)$/i;
 const IMAGE_EXTS = /\.(jpe?g|png)$/i;
 
@@ -694,9 +694,6 @@ function escapeHtml(value) {
   })[token]);
 }
 
-function hasChinese(s) {
-  return /[一-鿿㐀-䶿豈-﫿⺀-⻿]/.test(s);
-}
 function bytesToKB(b) { return b / 1000; }
 function fmt(kb) { return kb < 1024 ? kb.toFixed(1) + ' KB' : (kb/1024).toFixed(2) + ' MB'; }
 function fmtBytes(b) { return fmt(bytesToKB(b)); }
@@ -749,8 +746,7 @@ function parseFiles(fileList) {
 
     // Skip unwanted files
     if (SKIP_NAMES.test(basename)) continue;
-    if (SKIP_EXTS.test(basename)) continue;
-    if (!IMAGE_EXTS.test(basename)) continue;
+    if (!IMAGE_EXTS.test(basename) && !(/^(image\/)/.test(file.type) || /\.(webp|gif|avif|bmp|tiff?|svg|heic)$/i.test(basename))) continue;
 
     // Skip source/sorce directories anywhere in path
     const isInSkipDir = parts.slice(0, -1).some(p => SKIP_DIRS.test(p));
@@ -793,9 +789,9 @@ function parseFiles(fileList) {
     if (subpathParts.length === 1) {
       // Root-level file in product folder
       // 支援單張時用 品號-960all 或 品號-960all_01 兩種命名
-      if (/-960all(_\d+)?\./i.test(basename)) category = 'all960';
+      if (/-960all(_\d+)?\.(?:jpe?g|png)$/i.test(basename)) category = 'all960';
       // 支援單張時用 品號-all 或 品號-all_01 兩種命名（但排除 960all）
-      else if (/-all(_\d+)?\./i.test(basename) && !/-960all/i.test(basename)) category = 'all';
+      else if (/-all(_\d+)?\.(?:jpe?g|png)$/i.test(basename) && !/-960all/i.test(basename)) category = 'all';
       else if (/^all-/i.test(basename)) category = 'other';
       else category = 'rootUnknown';
     } else {
@@ -809,8 +805,8 @@ function parseFiles(fileList) {
       } else if (sub.startsWith('main/') && (sub.includes('/去背/') || sub.includes('/白背/') || sub.includes('/background/'))) {
         category = 'removeBackground';
       } else if (sub.startsWith('main/')) {
-        if (/-600-main\./i.test(basename)) category = 'main600';
-        else if (/-1000-main\./i.test(basename)) category = 'main1000';
+        if (/-600-main\.(?:jpe?g|png)$/i.test(basename)) category = 'main600';
+        else if (/-1000-main\.(?:jpe?g|png)$/i.test(basename)) category = 'main1000';
         else category = 'mainUnknown';
       } else if (sub.startsWith('images-1000/')) {
         category = 'images1000';
@@ -847,9 +843,10 @@ async function checkProduct(productData, onProgress) {
       onProgress && onProgress(done / Math.max(total, 1));
       const errors = [];
 
-      if (hasChinese(basename)) {
-        errors.push(`檔名含有中文：「${basename}」`);
+      if (!/^[A-Za-z0-9_-]+\.[A-Za-z0-9]+$/.test(basename)) {
+        errors.push(`檔名僅可使用半形英數、連字號、底線與副檔名：「${basename}」`);
       }
+      if (!IMAGE_EXTS.test(basename)) errors.push('請使用 JPG 或 PNG 圖檔');
       if (!dims.w || !dims.h) errors.push('無法讀取圖片，請確認檔案完整且格式正確');
       if (rules.filename && !rules.filename.test(basename)) {
         errors.push(`檔名格式不符（應為 ${rules.filenameHint}）`);
@@ -879,6 +876,25 @@ async function checkProduct(productData, onProgress) {
 
   function fmtKB(kb) { return kb >= 1024 ? (kb/1024).toFixed(0) + ' MB' : kb + ' KB'; }
 
+  function verifySequence(files, suffix, letters = false, singleBare = false) {
+    const seen = new Set();
+    for (const file of files) {
+      const stem = file.name.slice(0, file.name.lastIndexOf('.'));
+      const match = suffix.exec(stem);
+      if (singleBare && files.length === 1 && match && !match[1]) continue;
+      const token = match?.[1] || '';
+      const number = letters
+        ? Array.from(token).reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 96, 0)
+        : Number(token);
+      if (!number || number > files.length || (!letters && token !== String(number).padStart(2, '0'))) {
+        file.errors.push('編號須從第一張起連續排列');
+      } else if (seen.has(number)) {
+        file.errors.push('同一類別的編號重複');
+      }
+      seen.add(number);
+    }
+  }
+
   const sequenceName = { filename: /_\d{2}\.(?:jpe?g|png)$/i, filenameHint: '品號_01' };
 
   // ── 主圖 600 & 1000（數量須一致）────────────────────
@@ -892,35 +908,29 @@ async function checkProduct(productData, onProgress) {
     if (files600.length === 0)  genErrors600.push('缺少主圖 600×600（品號-600-main）');
     if (files1000.length === 0) genErrors1000.push('缺少主圖 1000×1000（品號-1000-main）');
 
-    // 數量一致性跨欄檢查（兩邊都有檔案才比）
-    if (files600.length > 0 && files1000.length > 0 && files600.length !== files1000.length) {
-      const msg = `主圖數量不一致：600×600 有 ${files600.length} 張，1000×1000 有 ${files1000.length} 張（兩者需相同）`;
-      genErrors600.push(msg);
-      genErrors1000.push(msg);
-    }
-
     results.push({
       id: 'main600', label: '主圖 600×600', tag: 'required',
       files: files600, genErrors: genErrors600,
-      spec: '尺寸 600×600px｜50～400 KB｜資料夾：main/｜檔名：品號-600-main｜需加 logo 隱藏浮水印',
+      spec: '尺寸 600×600px｜50～400 KB｜資料夾：main/｜檔名：品號-600-main',
       status: files600.length === 0 ? 'missing' : (genErrors600.length + files600.filter(f=>f.errors.length).length > 0 ? 'fail' : 'pass')
     });
     results.push({
       id: 'main1000', label: '主圖 1000×1000', tag: 'required',
       files: files1000, genErrors: genErrors1000,
-      spec: '尺寸 1000×1000px｜50～400 KB｜資料夾：main/｜檔名：品號-1000-main｜需加 logo 隱藏浮水印｜床墊需含官網主圖及情境主圖',
+      spec: '尺寸 1000×1000px｜50～400 KB｜資料夾：main/｜檔名：品號-1000-main｜床墊需含官網主圖及情境主圖',
       status: files1000.length === 0 ? 'missing' : (genErrors1000.length + files1000.filter(f=>f.errors.length).length > 0 ? 'fail' : 'pass')
     });
   }
 
   // ── 情境圖 ────────────────────────────────────────
   {
-    const files = await checkFiles(cats.situation, { exactW: 1000, exactH: 1000, minKB: 50, maxKB: 400, filename: /-a\.(?:jpe?g|png)$/i, filenameHint: '品號-a' });
+    const files = await checkFiles(cats.situation, { exactW: 1000, exactH: 1000, minKB: 50, maxKB: 400, filename: /-[a-z]+\.(?:[Jj][Pp][Ee]?[Gg]|[Pp][Nn][Gg])$/, filenameHint: '-a、-b…' });
+    verifySequence(files, /-([a-z]+)$/, true);
     const genErrors = [];
     if (files.length === 0) genErrors.push('缺少情境圖（main/情境/ 資料夾）');
     results.push({
       id: 'situation', label: '情境圖', tag: 'required',
-      spec: '尺寸 1000×1000px｜50～400 KB｜資料夾：main/情境/｜檔名：品號-a｜無壓標、無壓框',
+      spec: '尺寸 1000×1000px｜50～400 KB｜資料夾：main/情境/｜至少一張，依 -a、-b… 編號｜無壓標、無壓框',
       files, genErrors,
       status: files.length === 0 ? 'missing' : (genErrors.length + files.filter(f=>f.errors.length).length > 0 ? 'fail' : 'pass')
     });
@@ -932,8 +942,9 @@ async function checkProduct(productData, onProgress) {
     const genErrors = [];
 
     // Separate by size pattern
-    const rb1000 = rbFiles.filter(f => /-1000\./i.test(f.basename) && !/-1000-main\./i.test(f.basename));
-    const rb1500 = rbFiles.filter(f => /-1500\./i.test(f.basename));
+    const rb1000 = rbFiles.filter(f => /-1000\.(?:jpe?g|png)$/i.test(f.basename) && !/-1000-main\.(?:jpe?g|png)$/i.test(f.basename));
+    const rb1500 = rbFiles.filter(f => /-1500\.(?:jpe?g|png)$/i.test(f.basename));
+    if (rbFiles.length > 4) genErrors.push('去背圖共需 4 張，每種尺寸 PNG、JPG 各一張');
     const rb1000png = rb1000.filter(f => /\.png$/i.test(f.basename));
     const rb1000jpg = rb1000.filter(f => /\.(jpe?g)$/i.test(f.basename));
     const rb1500png = rb1500.filter(f => /\.png$/i.test(f.basename));
@@ -953,13 +964,13 @@ async function checkProduct(productData, onProgress) {
     const recognized = new Set([...rb1000, ...rb1500]);
     const invalid = await checkFiles(rbFiles.filter(file => !recognized.has(file)), {
       filename: /-(?:1000|1500)\.(?:jpe?g|png)$/i,
-      filenameHint: '品號-1000 或 品號-1500'
+      minKB: 50, maxKB: 400, filenameHint: '品號-1000 或 品號-1500'
     });
     const files = [...files1000, ...files1500, ...invalid];
 
     results.push({
       id: 'removeBackground', label: '去背／白背 PNG/JPG', tag: 'required',
-      spec: '尺寸 1000×1000 或 1500×1500px｜50～400 KB｜資料夾：main/去背/ 或 main/白背/｜PNG、JPG 各一｜無壓標、無壓框｜浮水印置入商品白背不要有',
+      spec: '尺寸 1000×1000 或 1500×1500px｜50～400 KB｜資料夾：main/去背/ 或 main/白背/｜PNG、JPG 各一｜無壓標、無壓框',
       files, genErrors,
       status: (rbFiles.length === 0) ? 'missing' : (genErrors.length + files.filter(f=>f.errors.length).length > 0 ? 'fail' : 'pass')
     });
@@ -968,13 +979,14 @@ async function checkProduct(productData, onProgress) {
   // ── 內文圖 images/ ────────────────────────────────
   {
     const files = await checkFiles(cats.images, { exactW: 1000, maxH: 1200, minKB: 200, maxKB: 400, ...sequenceName });
+    verifySequence(files, /_(\d+)$/);
     const genErrors = [];
     if (files.length === 0) genErrors.push('缺少內文圖（images/ 資料夾）');
     if (files.length > 12) genErrors.push(`數量超過限制：${files.length} 張（上限 12 張）`);
     const hasNonSquare = files.some(f => f.w && f.h && (f.w !== 1000 || f.h !== 1000));
     results.push({
       id: 'images', label: `內文圖 (images/)`, tag: 'required',
-      spec: '寬 1000px｜高 1200px 以內｜200～400 KB｜資料夾：images/｜檔名：品號_01～｜上限 12 張（含 TOP 圖、尺寸圖×1、偏運表×2）',
+      spec: '寬 1000px｜高 1200px 以內｜200～400 KB｜資料夾：images/｜檔名：品號_01～｜上限 12 張（含 TOP 圖）',
       files, genErrors, hasNonSquare,
       status: files.length === 0 ? 'missing' : (genErrors.length + files.filter(f=>f.errors.length).length > 0 ? 'fail' : 'pass')
     });
@@ -982,7 +994,8 @@ async function checkProduct(productData, onProgress) {
 
   // ── 最外層 all ────────────────────────────────────
   {
-    const files = await checkFiles(cats.all, { exactW: 1000, maxH: 9000, maxKB: 2048 });
+    const files = await checkFiles(cats.all, { exactW: 1000, maxH: 9000, maxKB: 2000 });
+    verifySequence(files, /-all(?:_(\d+))?$/, false, true);
     const genErrors = [];
     if (files.length === 0) genErrors.push('缺少最外層內文圖（品號-all_01）');
     results.push({
@@ -995,7 +1008,8 @@ async function checkProduct(productData, onProgress) {
 
   // ── 最外層 960all ─────────────────────────────────
   {
-    const files = await checkFiles(cats.all960, { exactW: 960, maxH: 9000, maxKB: 2048 });
+    const files = await checkFiles(cats.all960, { exactW: 960, maxH: 9000, maxKB: 2000 });
+    verifySequence(files, /-960all(?:_(\d+))?$/, false, true);
     const genErrors = [];
     if (files.length === 0) genErrors.push('缺少最外層內文圖（品號-960all_01）');
     results.push({
@@ -1011,9 +1025,9 @@ async function checkProduct(productData, onProgress) {
     const imagesResult = results.find(r => r.id === 'images');
     const imagesFiles = imagesResult ? imagesResult.files : [];
     // 非正方形 = 不是 1000×1000（images/ 允許高度到 1200，故 h 可能不是 1000）
-    const hasNonSquare = imagesFiles.some(f => f.w && f.h && (f.w !== 1000 || f.h !== 1000));
-    const isRequired = hasNonSquare;
-    const files = await checkFiles(cats.images1000, { exactW: 1000, exactH: 1000, maxKB: 2048, ...sequenceName });
+    const isRequired = imagesResult.hasNonSquare;
+    const files = await checkFiles(cats.images1000, { exactW: 1000, exactH: 1000, maxKB: 2000, ...sequenceName });
+    verifySequence(files, /_(\d+)$/);
 
     const nonSquareFiles = imagesFiles.filter(f => f.w && f.h && (f.w !== 1000 || f.h !== 1000));
     const nonSquareNames = nonSquareFiles
@@ -1034,7 +1048,7 @@ async function checkProduct(productData, onProgress) {
 
     let status = 'skip';
     if (files.length > 0 || isRequired) {
-      status = (genErrors.length + files.filter(f=>f.errors.length).length > 0) ? (isRequired ? 'fail' : 'warn') : 'pass';
+      status = (genErrors.length + files.filter(f=>f.errors.length).length > 0) ? 'fail' : 'pass';
     }
     if (isRequired && files.length === 0) status = 'fail';
 
@@ -1045,13 +1059,19 @@ async function checkProduct(productData, onProgress) {
     });
   }
 
-  // ── 其他 (all-用途)：不顯示，僅靜默歸類 ──────────
-  // 不加入 results，略過顯示
+  if (cats.other.length) {
+    const files = await checkFiles(cats.other, {exactW: 1000, exactH: 1000, minKB: 200, maxKB: 400,
+      filename: /^all-[a-z0-9][a-z0-9_-]*\.(?:png|jpe?g)$/i, filenameHint: 'all-用途代稱'});
+    const genErrors = files.length > 3 ? ['其他用途圖最多 3 張'] : [];
+    results.push({id: 'other', label: '其他用途圖', tag: 'optional', files, genErrors,
+      spec: '1000×1000px｜200～400 KB｜1～3 張｜多張尺寸圖須合併',
+      status: genErrors.length || files.some(f => f.errors.length) ? 'fail' : 'pass'});
+  }
 
   if (cats.mainUnknown.length > 0) {
     const files = await checkFiles(cats.mainUnknown, {
       filename: /-(?:600|1000)-main\.(?:jpe?g|png)$/i,
-      filenameHint: '品號-600-main 或 品號-1000-main'
+      minKB: 50, maxKB: 400, filenameHint: '品號-600-main 或 品號-1000-main'
     });
     results.push({ id: 'mainUnknown', label: '主圖檔名待修正', tag: 'required', files, genErrors: [], status: 'fail' });
   }
@@ -1060,12 +1080,12 @@ async function checkProduct(productData, onProgress) {
   if (cats.rootUnknown.length + cats.unknown.length > 0) {
     const files = [...cats.rootUnknown, ...cats.unknown].map(({ file, basename }) => ({
       name: basename, size: file.size, kb: bytesToKB(file.size), w: 0, h: 0,
-      errors: ['無法辨識此檔案用途，請確認命名是否符合規範']
+      errors: ['無法辨識此檔案用途，請確認位置及命名', ...(/^[A-Za-z0-9_-]+\.[A-Za-z0-9]+$/.test(basename) ? [] : ['檔名須使用半形英數及規定符號'])]
     }));
     results.push({
       id: 'rootUnknown', label: '無法分類的圖片', tag: 'optional',
       files, genErrors: [],
-      status: 'warn'
+      status: 'fail'
     });
   }
 
@@ -1229,7 +1249,7 @@ async function processFiles(files) {
     }
 
     setProgress(1, '完成');
-    await new Promise(r => setTimeout(r, 300));
+
 
     progressArea.style.display = 'none';
     summaryEl.style.display = 'flex';
@@ -1266,8 +1286,32 @@ function resetApp() {
 }
 
 // ─── Event listeners ──────────────────────────────────────────────
-document.getElementById('fileInput').addEventListener('change', (e) => {
-  if (e.target.files.length > 0) processFiles(e.target.files);
+const queuedListingFiles = new Map();
+const queuePanel = document.getElementById('listingQueue');
+const startListing = document.getElementById('listingStart');
+let readingFolders = 0;
+
+function updateListingQueue() {
+  queuePanel.hidden = running || (!readingFolders && !queuedListingFiles.size);
+  startListing.disabled = running || readingFolders > 0 || !queuedListingFiles.size;
+  document.getElementById('listingCount').textContent = readingFolders
+    ? '正在讀取資料夾…' : `已加入 ${queuedListingFiles.size} 個檔案`;
+}
+function queueListingFiles(files) {
+  for (const file of files) queuedListingFiles.set(file.webkitRelativePath || file.name, file);
+  updateListingQueue();
+}
+startListing.addEventListener('click', async () => {
+  if (startListing.disabled) return;
+  const files = Array.from(queuedListingFiles.values());
+  queuedListingFiles.clear();
+  queuePanel.hidden = true;
+  await processFiles(files);
+  updateListingQueue();
+});
+document.getElementById('fileInput').addEventListener('change', e => {
+  queueListingFiles(e.target.files);
+  e.target.value = '';
 });
 
 const dropZone = document.getElementById('dropZone');
@@ -1276,11 +1320,17 @@ dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-ove
 dropZone.addEventListener('drop', async (e) => {
   e.preventDefault();
   dropZone.classList.remove('drag-over');
+  if (running) return;
+  readingFolders++;
+  updateListingQueue();
   try {
     const files = await readDroppedFiles(e.dataTransfer);
-    if (files.length) await processFiles(files);
+    queueListingFiles(files);
   } catch {
     alert('無法讀取資料夾。請重新拖入，或點擊選擇資料夾。');
+  } finally {
+    readingFolders--;
+    updateListingQueue();
   }
 });
 
