@@ -2,7 +2,7 @@
 <html lang="zh-TW">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-LOZL5BvF807tRMxIHTaC0kEJ8TAkvvJw3506kTR7j80=' 'sha256-pn/pM7ezZfa02XZjfK8GbgqGnbRxQ7f34EI14FT1JL4=' 'sha256-RYXTp1GHzsCKxlRtLbuLqvozwWychzz8lbwQU2q1KnE='; style-src 'unsafe-inline'; img-src blob: data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-qN4vkI+NaSXpRW0h4eTbiPppnwPo4LBx2g2NWsmQvPc=' 'sha256-pn/pM7ezZfa02XZjfK8GbgqGnbRxQ7f34EI14FT1JL4=' 'sha256-RYXTp1GHzsCKxlRtLbuLqvozwWychzz8lbwQU2q1KnE='; style-src 'unsafe-inline'; img-src blob: data:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>上架素材規範檢查工具</title>
 <style>
@@ -920,36 +920,38 @@ async function checkProduct(productData, onProgress) {
     const rbFiles = cats.removeBackground;
     const genErrors = [];
 
-    // Separate by size pattern
-    const rb1000 = rbFiles.filter(f => /-1000\.(?:jpe?g|png)$/i.test(f.basename) && !/-1000-main\.(?:jpe?g|png)$/i.test(f.basename));
-    const rb1500 = rbFiles.filter(f => /-1500\.(?:jpe?g|png)$/i.test(f.basename));
-    if (rbFiles.length > 4) genErrors.push('去背圖共需 4 張，每種尺寸 PNG、JPG 各一張');
-    const rb1000png = rb1000.filter(f => /\.png$/i.test(f.basename));
-    const rb1000jpg = rb1000.filter(f => /\.(jpe?g)$/i.test(f.basename));
-    const rb1500png = rb1500.filter(f => /\.png$/i.test(f.basename));
-    const rb1500jpg = rb1500.filter(f => /\.(jpe?g)$/i.test(f.basename));
-
-    if (rbFiles.length === 0) genErrors.push('缺少去背／白背圖（main/去背/ 或 main/白背/ 資料夾）');
-    else {
-      if (rb1000png.length === 0) genErrors.push('缺少 品號-1000.png（去背／白背 1000×1000 PNG）');
-      if (rb1000jpg.length === 0) genErrors.push('缺少 品號-1000.jpg（去背／白背 1000×1000 JPG）');
-      if (rb1500png.length === 0) genErrors.push('缺少 品號-1500.png（去背／白背 1500×1500 PNG）');
-      if (rb1500jpg.length === 0) genErrors.push('缺少 品號-1500.jpg（去背／白背 1500×1500 JPG）');
+    const groups = new Map();
+    const byWidth = {1000: [], 1500: []};
+    const unmatched = [];
+    for (const entry of rbFiles) {
+      const match = /^(.+)-(1000|1500)\.(jpe?g|png)$/i.exec(entry.basename);
+      if (!match) {
+        unmatched.push(entry);
+        continue;
+      }
+      const [, prefix, width, extension] = match;
+      byWidth[width].push(entry);
+      if (!groups.has(prefix)) groups.set(prefix, new Set());
+      const seen = groups.get(prefix);
+      const slot = width + '.' + (extension.toLowerCase() === 'png' ? 'png' : 'jpg');
+      if (seen.has(slot)) genErrors.push(prefix + ' 重複提供 ' + slot);
+      seen.add(slot);
     }
-
-    // Check 1000 files
-    const files1000 = await checkFiles([...rb1000png, ...rb1000jpg], { exactW: 1000, exactH: 1000, minKB: 50, maxKB: 400 });
-    const files1500 = await checkFiles([...rb1500png, ...rb1500jpg], { exactW: 1500, exactH: 1500, minKB: 50, maxKB: 400 });
-    const recognized = new Set([...rb1000, ...rb1500]);
-    const invalid = await checkFiles(rbFiles.filter(file => !recognized.has(file)), {
-      filename: /-(?:1000|1500)\.(?:jpe?g|png)$/i,
-      minKB: 50, maxKB: 400, filenameHint: '品號-1000 或 品號-1500'
-    });
+    if (!rbFiles.length) genErrors.push('缺少去背／白背圖');
+    for (const [prefix, seen] of groups) {
+      for (const slot of ['1000.jpg','1000.png','1500.jpg','1500.png']) {
+        if (!seen.has(slot)) genErrors.push('缺少 ' + prefix + '-' + slot);
+      }
+    }
+    const files1000 = await checkFiles(byWidth[1000], {exactW: 1000, exactH: 1000, minKB: 50, maxKB: 400});
+    const files1500 = await checkFiles(byWidth[1500], {exactW: 1500, exactH: 1500, minKB: 50, maxKB: 400});
+    const invalid = await checkFiles(unmatched, {filename: /^.+-(?:1000|1500)\.(?:jpe?g|png)$/i,
+      filenameHint: '品號-1000 或 品號-1500', minKB: 50, maxKB: 400});
     const files = [...files1000, ...files1500, ...invalid];
 
     results.push({
       id: 'removeBackground', label: '去背／白背 PNG/JPG', tag: 'required',
-      spec: '尺寸 1000×1000 或 1500×1500px｜50～400 KB｜資料夾：main/去背/ 或 main/白背/｜PNG、JPG 各一｜無壓標、無壓框',
+      spec: '尺寸 1000×1000 或 1500×1500px｜50～400 KB｜資料夾：main/去背/ 或 main/白背/｜每個品號各需 4 張，每種尺寸 PNG、JPG 各一｜無壓標、無壓框',
       files, genErrors,
       status: (rbFiles.length === 0) ? 'missing' : (genErrors.length + files.filter(f=>f.errors.length).length > 0 ? 'fail' : 'pass')
     });
