@@ -2,7 +2,7 @@
 <html lang="zh-TW">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-stS3q9pTMG0kD+3/vmdq73OCXmJ27JI29W5I/ZRqU6I=' 'sha256-pn/pM7ezZfa02XZjfK8GbgqGnbRxQ7f34EI14FT1JL4=' 'sha256-RYXTp1GHzsCKxlRtLbuLqvozwWychzz8lbwQU2q1KnE='; style-src 'unsafe-inline'; img-src blob: data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-7ENTwiFj52vtTSxXX+2LUffC8VM1Gz3Npwxmt1RlzQg=' 'sha256-pn/pM7ezZfa02XZjfK8GbgqGnbRxQ7f34EI14FT1JL4=' 'sha256-RYXTp1GHzsCKxlRtLbuLqvozwWychzz8lbwQU2q1KnE='; style-src 'unsafe-inline'; img-src blob: data:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>上架素材規範檢查工具</title>
 <style>
@@ -579,7 +579,9 @@
       <p class="drop-hint">可檢查主圖、情境圖、去背 PNG／JPG、內文圖及正方形內文圖。</p>
     </div>
 
-    <div id="listingQueue" hidden><span id="listingCount" aria-live="polite"></span> <button class="pending-confirm-btn" id="listingStart" type="button">開始檢查</button></div>
+    <input type="file" id="listingLoose" multiple accept="image/*" hidden>
+    <button type="button" class="btn-reset" id="chooseLoose">選擇圖片</button>
+    <div id="listingQueue" hidden><label>檢查範圍 <select id="listingScope"><option value="auto">自動判斷</option><option value="partial">只檢查已加入類別</option><option value="full">完整商品</option><option value="images">只檢查一般內文圖</option><option value="images1000">只檢查蝦皮內文圖</option></select></label> <span id="listingCount" aria-live="polite"></span> <button class="pending-confirm-btn" id="listingStart" type="button">開始檢查</button></div>
     <div id="progressArea">
       <div class="progress-label">
         <span id="progressText">分析中…</span>
@@ -723,7 +725,7 @@ async function getImageDimensions(file) {
 // The first main visual has no suffix. Later visuals use _02, _03, …, _100.
 const mainVisualName = /^(.+?)-(?:main-(600|1000)|(600|1000)-main)(?:_(0[1-9]|[1-9]\d+))?\.(?:jpe?g|png)$/i;
 
-function parseFiles(fileList) {
+function parseFiles(fileList, scope = 'auto') {
   // Build: { productKey: { productName, categories: { ... } } }
   const products = Object.create(null);
 
@@ -744,7 +746,7 @@ function parseFiles(fileList) {
 
   const entries = [];
   const productRoots = new Set();
-  const categoryFolder = /^(main|images|images-1000)$/i;
+  const categoryFolder = /^(main|mian|images|images-1000)$/i;
   for (const file of fileList) {
     const parts = (file.webkitRelativePath || file.name).split('/').filter(Boolean);
     const basename = parts.pop();
@@ -752,7 +754,7 @@ function parseFiles(fileList) {
     if (!IMAGE_EXTS.test(basename) && !(file.type || '').startsWith('image/') &&
         !/\.(webp|gif|avif|bmp|tiff?|svg|heic)$/i.test(basename)) continue;
     const categoryIndex = parts.findIndex(p => categoryFolder.test(p));
-    if (parts.some((p, i) => SKIP_DIRS.test(p) && !(p === '素材' && i === 0))) continue;
+    if (parts.some(p => SKIP_DIRS.test(p) && p !== '素材')) continue;
     if (categoryIndex >= 0) productRoots.add(parts.slice(0, categoryIndex).join('/'));
     entries.push({file, parts, basename});
   }
@@ -764,12 +766,16 @@ function parseFiles(fileList) {
     const productKey = parts.slice(0, depth).join('/');
     const productName = parts[depth - 1] || '本次加入的商品';
     const subpathParts = [...parts.slice(depth), basename];
-    const folder = subpathParts.slice(0, -1).join('/').toLowerCase();
+    const folders = subpathParts.slice(0, -1).map(part => part.toLowerCase());
+    const inMain = ['main', 'mian'].includes(folders[0]);
+    const mainMatch = mainVisualName.exec(basename);
 
     // Categorize
     let category = 'unknown';
 
-    if (subpathParts.length === 1) {
+    if (mainMatch && (inMain || !categoryFolder.test(folders[0] || ''))) {
+      category = 'main' + (mainMatch[2] || mainMatch[3]);
+    } else if (subpathParts.length === 1) {
       // Root-level file in product folder
       // 支援單張時用 品號-960all 或 品號-960all_01 兩種命名
       if (/-960all(_\d+)?\.(?:jpe?g|png)$/i.test(basename)) category = 'all960';
@@ -780,25 +786,38 @@ function parseFiles(fileList) {
     } else {
 
 
-      if (['main/情境','main/situation'].includes(folder)) {
+      if (inMain && folders.some(part => ['情境','situation'].includes(part))) {
         category = 'situation';
-      } else if (['main/去背','main/白背','main/background'].includes(folder)) {
+      } else if (inMain && folders.some(part => ['去背','白背','background'].includes(part))) {
         category = 'removeBackground';
-      } else if ((folder === 'main' || folder.startsWith('main/'))) {
-        const match = mainVisualName.exec(basename);
-        category = match ? 'main' + (match[2] || match[3]) : 'mainUnknown';
-      } else if (folder === 'images-1000') {
+      } else if (inMain) {
+        category = 'mainUnknown';
+      } else if (folders[0] === 'images-1000') {
         category = 'images1000';
-      } else if (folder === 'images') {
+      } else if (folders[0] === 'images') {
         category = 'images';
       } else {
         category = 'unknown';
       }
     }
 
-    addFile(productKey, productName, category, file, basename);
+    const detached = !productRoots.has(productKey) || productKey === '';
+    if (scope === 'images' || scope === 'images1000') category = scope;
+    else if (detached && (category === 'rootUnknown' || category === 'unknown' || category === 'mainUnknown')) {
+      const parents = parts.map(p => p.toLowerCase());
+      if (parents.some(p => ['去背','白背','background'].includes(p)) || /-(1000|1500)\.[^.]+$/i.test(basename)) category = 'removeBackground';
+      else if (parents.some(p => ['情境','situation'].includes(p)) || /-[a-z]+\.(?:jpe?g|png)$/i.test(basename)) category = 'situation';
+      else if (/_\d{2}\.(?:jpe?g|png)$/i.test(basename)) category = 'images';
+    }
+    const key = detached ? '' : productKey;
+    addFile(key, detached ? '本次加入的素材' : productName, category, file, basename);
+    products[key].partial = scope !== 'full' && (scope !== 'auto' || detached);
   }
 
+  const loose = products[''];
+  if (scope === 'auto' && loose && loose.categories.images.length &&
+      (loose.categories.main600.length || loose.categories.main1000.length) &&
+      (loose.categories.all.length || loose.categories.all960.length)) loose.partial = false;
   return products;
 }
 
@@ -1086,6 +1105,10 @@ async function checkProduct(productData, onProgress) {
     });
   }
 
+  if (productData.partial) {
+    const mainSelected = cats.main600.length || cats.main1000.length || cats.mainUnknown.length;
+    return results.filter(row => row.files.length || (mainSelected && ['main600','main1000'].includes(row.id)));
+  }
   return results;
 }
 
@@ -1211,18 +1234,20 @@ async function processFiles(files) {
 
   try {
     dropZone.style.display = 'none';
+    document.getElementById('chooseLoose').hidden = true;
     progressArea.style.display = 'block';
     summaryEl.style.display = 'none';
     resultsEl.innerHTML = '';
 
     setProgress(0, '解析資料夾結構…');
 
-    const products = parseFiles(files);
+    const products = parseFiles(files, document.getElementById('listingScope').value);
     const productKeys = Object.keys(products);
 
     if (productKeys.length === 0) {
       progressArea.style.display = 'none';
       dropZone.style.display = 'block';
+      document.getElementById('chooseLoose').hidden = false;
       alert('找不到有效的圖片檔案。請確認上傳的資料夾包含 main/、images/ 等子目錄，或圖片檔案。');
       return;
     }
@@ -1275,6 +1300,8 @@ function setProgress(pct, label) {
 }
 
 function resetApp() {
+  document.getElementById('chooseLoose').hidden = false;
+  document.getElementById('listingScope').value = 'auto';
   document.getElementById('dropZone').style.display = 'block';
   document.getElementById('progressArea').style.display = 'none';
   document.getElementById('summary').style.display = 'none';
@@ -1284,6 +1311,12 @@ function resetApp() {
 }
 
 // ─── Event listeners ──────────────────────────────────────────────
+const looseInput = document.getElementById('listingLoose');
+document.getElementById('chooseLoose').addEventListener('click', () => looseInput.click());
+looseInput.addEventListener('change', () => {
+  queueListingFiles(looseInput.files);
+  looseInput.value = '';
+});
 const queuedListingFiles = new Map();
 const queuePanel = document.getElementById('listingQueue');
 const startListing = document.getElementById('listingStart');
@@ -1351,7 +1384,7 @@ async function readDirectoryEntry(dirEntry, pathParts) {
     if (!entries.length) return files;
     for (const entry of entries) {
       const entryPath = [...pathParts, entry.name];
-      if (entry.isDirectory && !SKIP_DIRS.test(entry.name)) {
+      if (entry.isDirectory && (!SKIP_DIRS.test(entry.name) || entry.name === '素材')) {
         const nested = await readDirectoryEntry(entry, entryPath);
         for (const file of nested) files.push(file);
       } else if (entry.isFile) {
