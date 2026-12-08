@@ -2,7 +2,7 @@
 <html lang="zh-TW">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-qN4vkI+NaSXpRW0h4eTbiPppnwPo4LBx2g2NWsmQvPc=' 'sha256-pn/pM7ezZfa02XZjfK8GbgqGnbRxQ7f34EI14FT1JL4=' 'sha256-RYXTp1GHzsCKxlRtLbuLqvozwWychzz8lbwQU2q1KnE='; style-src 'unsafe-inline'; img-src blob: data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-e+3MV2W/76LV0Q7a+HAbf7BXmLZIA8TFrFp8wN6d99g=' 'sha256-pn/pM7ezZfa02XZjfK8GbgqGnbRxQ7f34EI14FT1JL4=' 'sha256-RYXTp1GHzsCKxlRtLbuLqvozwWychzz8lbwQU2q1KnE='; style-src 'unsafe-inline'; img-src blob: data:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>上架素材規範檢查工具</title>
 <style>
@@ -959,7 +959,7 @@ async function checkProduct(productData, onProgress) {
 
   // ── 內文圖 images/ ────────────────────────────────
   {
-    const files = await checkFiles(cats.images, { exactW: 1000, maxH: 1200, minKB: 200, maxKB: 400, ...sequenceName });
+    const files = await checkFiles(cats.images, { exactW: 1000, maxH: 1500, minKB: 200, maxKB: 400, ...sequenceName });
     verifySequence(files, /_(\d+)$/);
     const genErrors = [];
     if (files.length === 0) genErrors.push('缺少內文圖（images/ 資料夾）');
@@ -967,8 +967,10 @@ async function checkProduct(productData, onProgress) {
     const hasNonSquare = files.some(f => f.w && f.h && (f.w !== 1000 || f.h !== 1000));
     results.push({
       id: 'images', label: `內文圖 (images/)`, tag: 'required',
-      spec: '寬 1000px｜高 1200px 以內｜200～400 KB｜資料夾：images/｜檔名：品號_01～｜上限 12 張（含 TOP 圖）',
+      spec: '寬 1000px｜高 1500px 以內（超過 1200px 顯示提示）｜200～400 KB｜資料夾：images/｜檔名：品號_01～｜上限 12 張（含 TOP 圖）',
       files, genErrors, hasNonSquare,
+      genInfos: files.filter(f => f.h > 1200 && f.h <= 1500)
+        .map(f => `高度提示：${f.name} 高 ${f.h}px，在 1500px 上限內。`),
       status: files.length === 0 ? 'missing' : (genErrors.length + files.filter(f=>f.errors.length).length > 0 ? 'fail' : 'pass')
     });
   }
