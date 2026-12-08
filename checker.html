@@ -2,7 +2,7 @@
 <html lang="zh-TW">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Y3BW2C8Uuw9QNlzXhF+lqHaPuHAFN/0imYLmNYu4kFA=' 'sha256-pn/pM7ezZfa02XZjfK8GbgqGnbRxQ7f34EI14FT1JL4=' 'sha256-RYXTp1GHzsCKxlRtLbuLqvozwWychzz8lbwQU2q1KnE='; style-src 'unsafe-inline'; img-src blob: data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-XDv4jyrja+R90Czu1/uXM/+EMpL3z0MDnx6AcHH1XCE=' 'sha256-pn/pM7ezZfa02XZjfK8GbgqGnbRxQ7f34EI14FT1JL4=' 'sha256-RYXTp1GHzsCKxlRtLbuLqvozwWychzz8lbwQU2q1KnE='; style-src 'unsafe-inline'; img-src blob: data:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>上架素材規範檢查工具</title>
 <style>
@@ -567,6 +567,19 @@
   #listingStart:disabled { opacity:.45; cursor:default; }
 #summary,.summary-stats{flex-wrap:wrap}.ls-row{padding:10px;border-bottom:1px solid #ddd;overflow-wrap:anywhere}.ls-PASS{color:#176343}.ls-WARNING{color:#935900}.ls-ERROR{color:#a62727}.ls-SKIPPED,.ls-UNRECOGNIZED{color:#626262}
 .ls-group{padding:16px;border:1px solid #ddd;border-radius:10px;overflow-wrap:anywhere}.ls-group h3,.ls-group p,.ls-group details{margin-bottom:7px}.ls-group summary{cursor:pointer}.ls-row.ls-ERROR{background:#fff2f1;border-left:4px solid #a62727}.ls-row.ls-WARNING{background:#fff8e9;border-left:4px solid #af7100}.ls-group small{display:block;color:#585858}
+
+#summary{justify-content:flex-start;padding:clamp(14px,3vw,28px)}
+#listingVerdict{width:100%;font-size:clamp(22px,3vw,30px);color:var(--tone);border-left:5px solid var(--tone);padding-left:12px}
+#listingTotals{width:100%;display:grid;gap:12px}
+.ls-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px}
+.ls-card{font:inherit;text-align:left;background:#fff;border:1px solid #d5dee1;border-radius:10px;padding:12px;color:#283e4b;cursor:pointer}
+.ls-card:hover,.ls-card[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--tone)}
+.ls-card strong{display:block;font-size:26px;font-variant-numeric:tabular-nums;color:var(--tone)}
+.ls-tone-pass{--tone:#186449}.ls-tone-warn{--tone:#8b5800}.ls-tone-error{--tone:#a13030}.ls-tone-neutral{--tone:#52626b}
+.ls-meter{display:flex;height:10px;border-radius:8px;overflow:hidden;background:#e3e8ea}.ls-meter span{background:var(--tone)}
+.ls-legend{display:flex;flex-wrap:wrap;gap:6px 15px;font-size:13px}.ls-legend span::before{content:"";display:inline-block;background:var(--tone);width:9px;height:9px;margin-right:5px;border-radius:3px}
+.ls-group{background:#fff;border-left:5px solid var(--tone)}.ls-badge{display:inline-block;border:1px solid currentColor;border-radius:20px;padding:2px 9px;color:var(--tone);font-size:13px;vertical-align:middle;margin-right:8px}
+.ls-row{margin:5px 0}.ls-row small{margin:3px 0}.ls-group details{padding:6px 0}.ls-group summary:focus-visible,.ls-card:focus-visible{outline:3px solid #28618b;outline-offset:2px}
 </style>
 </head>
 <body>
@@ -626,7 +639,7 @@
 
     <div id="summary">
       <strong id="listingVerdict"></strong><div class="summary-stats" id="listingTotals"></div>
-      <label>顯示 <select id="listingFilter"><option value="ALL">全部</option><option value="ERROR">只看錯誤</option><option value="WARNING">只看提醒</option><option value="GOOD">只看正確</option><option value="MISSING">只看缺漏</option><option value="UNRECOGNIZED">只看無法辨識</option></select></label>
+      <label>顯示 <select id="listingFilter"><option value="ALL">全部</option><option value="CHECKED">已檢測圖片</option><option value="FILE_ERROR">錯誤圖片</option><option value="FILE_WARNING">單張圖片提醒</option><option value="GROUP_WARNING">群組數量提醒</option><option value="GROUP_ERROR">其他群組錯誤</option><option value="ERROR">只看錯誤</option><option value="WARNING">只看提醒</option><option value="GOOD">只看正確</option><option value="MISSING">只看缺漏</option><option value="UNRECOGNIZED">只看無法辨識</option></select></label>
       <button class="btn-reset" id="resetAppButton">清除檢查結果</button>
       <button class="btn-reset" id="clearListingFiles">清空並重新匯入</button>
     </div>
@@ -952,8 +965,20 @@ function renderListing(){
   const {rows,issues,selected}=listingReport;
   const filter=listingEl('listingFilter').value, esc=escapeHtml;
   const stats=listingStats(rows,issues);
-  listingEl('listingVerdict').textContent=listingVerdict(stats);
-  listingEl('listingTotals').innerHTML=Object.entries(stats).map(([label,n])=>'<span class="stat">'+label+' '+n+'</span>').join('');
+  const verdict=listingVerdict(stats);
+  const heading=listingEl('listingVerdict');
+  heading.textContent=verdict;
+  heading.className='ls-tone-'+({'未通過':'error','通過（含提醒）':'warn','通過':'pass'}[verdict]||'neutral');
+  const cards=[['已檢測',stats['已檢測'],'CHECKED','neutral','張'],['錯誤圖片',stats['錯誤圖片'],'FILE_ERROR','error','張'],
+    ['單張圖片提醒',stats['單張圖片提醒'],'FILE_WARNING','warn','張'],['群組數量提醒',stats['群組數量提醒'],'GROUP_WARNING','warn','項'],
+    ['缺漏項目',stats['缺漏項目'],'MISSING','error','項'],['其他群組錯誤',stats['其他群組錯誤'],'GROUP_ERROR','error','項']];
+  const segments=[['正確',stats['正確（含提醒）']-stats['單張圖片提醒'],'pass'],['提醒',stats['單張圖片提醒'],'warn'],
+    ['錯誤',stats['錯誤圖片'],'error'],['無法辨識',stats['無法辨識'],'neutral'],['未檢查',stats['未檢查'],'neutral']];
+  listingEl('listingTotals').innerHTML='<div class="ls-cards">'+cards.map(([label,n,key,tone,unit])=>
+    '<button type="button" class="ls-card ls-tone-'+tone+'" data-view="'+key+'" aria-pressed="'+(filter===key)+'">'+label+'<strong>'+n+' <small>'+unit+'</small></strong></button>').join('')+
+    '</div><b>匯入 '+rows.length+' 張 · 正確（含提醒） '+stats['正確（含提醒）']+' 張</b><div class="ls-meter" aria-hidden="true">'+
+    segments.filter(([,n])=>n).map(([,n,tone])=>'<span class="ls-tone-'+tone+'" style="flex:'+n+'"></span>').join('')+
+    '</div><div class="ls-legend">'+segments.map(([label,n,tone])=>'<span class="ls-tone-'+tone+'">'+label+' '+n+' 張</span>').join('')+'</div>';
   let html='<details><summary>各類別統計</summary>'+listingKinds.map(k=>{
     const values=listingStats(rows.filter(r=>r.kind===k),issues.filter(i=>i.kind===k));
     return '<p><strong>'+listingRules[k].label+'</strong> ｜ '+Object.entries(values).map(([label,n])=>label+' '+n).join(' · ')+'</p>';
@@ -980,14 +1005,18 @@ function renderListing(){
   }
   const groups=listingGroups(rows,issues).sort((a,b)=>priority(a)-priority(b)||listingKinds.indexOf(a.kind)-listingKinds.indexOf(b.kind)||
     listingOrder.compare(a.sku,b.sku)||listingOrder.compare(a.root,b.root));
+  let visibleGroups=0;
   for(const g of groups){
-    const relevant=g.issues.filter(i=>filter==='ALL'||filter===i.severity||(filter==='MISSING'&&i.type==='missing'))
+    const relevant=g.issues.filter(i=>filter==='ALL'||filter===i.severity||(filter==='GROUP_WARNING'&&i.type==='count')||(filter==='GROUP_ERROR'&&i.type!=='missing'&&i.severity==='ERROR')||(filter==='MISSING'&&i.type==='missing'))
       .sort((a,b)=>priorities.indexOf(a.severity)-priorities.indexOf(b.severity)||listingOrder.compare(a.name||a.message,b.name||b.message));
-    const visible=g.rows.filter(r=>filter==='ALL'||filter===r.status||(filter==='GOOD'&&['PASS','WARNING'].includes(r.status)))
+    const visible=g.rows.filter(r=>filter==='ALL'||filter===r.status||(filter==='CHECKED'&&['ERROR','WARNING','PASS'].includes(r.status))||filter==='FILE_'+r.status||(filter==='GOOD'&&['PASS','WARNING'].includes(r.status)))
       .sort((a,b)=>priorities.indexOf(a.status)-priorities.indexOf(b.status)||listingOrder.compare(a.name,b.name)||listingOrder.compare(a.path,b.path));
     if(!visible.length&&!relevant.length) continue;
+    visibleGroups++;
+    const status=priorities[priority(g)];
+    const tone=({ERROR:'error',WARNING:'warn',PASS:'pass'})[status]||'neutral';
     const counts=listingStats(g.rows,g.issues);
-    html+='<section class="ls-group"><h3>'+(listingRules[g.kind]?.label||'無法辨識的檔案')+' · '+esc(g.sku||'品號未知')+'</h3>'+
+    html+='<section class="ls-group ls-tone-'+tone+'"><h3><span class="ls-badge">'+listingLabels[status]+'</span>'+(listingRules[g.kind]?.label||'無法辨識的檔案')+' · '+esc(g.sku||'品號未知')+'</h3>'+
       (g.root?'<small>'+esc(g.root)+'</small>':'')+'<p>共 '+g.rows.length+' 張 · 正確（含提醒） '+counts['正確（含提醒）']+' · 單張提醒 '+counts['單張圖片提醒']+' · 錯誤圖片 '+counts['錯誤圖片']+'</p>';
     for(const issue of relevant) html+='<div class="ls-row ls-'+issue.severity+'"><b>群組'+listingLabels[issue.severity]+'</b>　'+esc(issue.message)+
       (issue.files||[]).map(r=>'<small>'+esc(r.path)+'</small>').join('')+'</div>';
@@ -996,6 +1025,7 @@ function renderListing(){
     if(passed.length) html+='<details><summary class="ls-PASS">正確圖片 '+passed.length+' 張</summary>'+passed.map(detail).join('')+'</details>';
     html+='</section>';
   }
+  if(!visibleGroups) html+='<p>此篩選條件下沒有項目。</p>';
   listingEl('results').innerHTML=html;
 }
 async function processFiles(files){
@@ -1035,6 +1065,13 @@ async function processFiles(files){
     listingEl('dropZone').style.display='block';
   }
 }
+listingEl('listingTotals').addEventListener('click',event=>{
+  const card=event.target.closest('button[data-view]');
+  if(!card) return;
+  listingEl('listingFilter').value=card.dataset.view;
+  renderListing();
+  listingEl('listingTotals').querySelector('[data-view="'+card.dataset.view+'"]').focus();
+});
 listingEl('listingFilter').addEventListener('change',renderListing);
 listingEl('results').addEventListener('change',event=>{
   const index=event.target.dataset.assign;
