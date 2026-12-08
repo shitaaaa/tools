@@ -2,7 +2,7 @@
 <html lang="zh-TW">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-BR6ONKrc58FyREnS0PezzLfstodxlY5z9sgB1j+T8b0=' 'sha256-pn/pM7ezZfa02XZjfK8GbgqGnbRxQ7f34EI14FT1JL4=' 'sha256-RYXTp1GHzsCKxlRtLbuLqvozwWychzz8lbwQU2q1KnE='; style-src 'unsafe-inline'; img-src blob: data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-er6Q6dH/gYomQ625TMczdX6V1reJdstcet0PHM3nYyI=' 'sha256-pn/pM7ezZfa02XZjfK8GbgqGnbRxQ7f34EI14FT1JL4=' 'sha256-RYXTp1GHzsCKxlRtLbuLqvozwWychzz8lbwQU2q1KnE='; style-src 'unsafe-inline'; img-src blob: data:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>上架素材規範檢查工具</title>
 <style>
@@ -550,6 +550,21 @@
   .psd-result.psd-error { border-left-color: var(--red-bd); }
   .psd-error p { color: var(--red); }
   #psdForm button:disabled { opacity: .58; }
+
+  #listingQueue { margin:14px 0; padding:clamp(14px,3vw,22px); background:var(--surface); border:1px solid var(--border); border-radius:18px; }
+  #listingQueue .scope-head, #listingQueue .scope-footer { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; }
+  #scopeTitle { font-size:16px; color:var(--text); }
+  #scopeTitle small { margin-left:5px; color:var(--text-muted); font-size:12px; font-weight:400; }
+  .scope-actions { display:flex; gap:6px; }
+  .scope-actions button { font:inherit; font-size:13px; color:var(--text); border:1px solid var(--border); background:var(--surface2); border-radius:999px; padding:6px 12px; cursor:pointer; }
+  .scope-actions button:hover { border-color:var(--text-muted); }
+  #listingScope { display:flex; flex-wrap:wrap; gap:8px; margin:16px 0; }
+  #listingScope label { display:inline-flex; align-items:center; gap:8px; cursor:pointer; font-size:14px; padding:8px 13px; border:1px solid var(--border); border-radius:999px; background:var(--surface); }
+  #listingScope label:has(input:checked) { background:var(--amber-bg); border-color:var(--orange); }
+  #listingScope input { width:16px; height:16px; accent-color:var(--text); }
+  #listingQueue :focus-visible { outline:2px solid var(--teal); outline-offset:3px; }
+  #listingQueue .scope-footer { padding-top:12px; border-top:1px solid var(--border); color:var(--text-muted); font-size:14px; }
+  #listingStart:disabled { opacity:.45; cursor:default; }
 </style>
 </head>
 <body>
@@ -581,7 +596,21 @@
 
     <input type="file" id="listingLoose" multiple accept="image/*" hidden>
     <button type="button" class="btn-reset" id="chooseLoose">選擇圖片</button>
-    <div id="listingQueue" hidden><fieldset id="listingScope"><legend>這次要檢查哪些素材？（可複選）</legend><label><input type="checkbox" value="main" checked> main</label> <label><input type="checkbox" value="situation" checked> 情境</label> <label><input type="checkbox" value="removeBackground" checked> 去背</label> <label><input type="checkbox" value="images" checked> images</label> <label><input type="checkbox" value="images1000" checked> images-1000</label> <label><input type="checkbox" value="all" checked> all</label> </fieldset> <span id="listingCount" aria-live="polite"></span> <button class="pending-confirm-btn" id="listingStart" type="button">開始檢查</button></div>
+    <section id="listingQueue" hidden aria-labelledby="scopeTitle">
+      <div class="scope-head">
+        <h3 id="scopeTitle">檢查範圍 <small>可複選</small></h3>
+        <div class="scope-actions"><button type="button" id="scopeAll">全勾選</button><button type="button" id="scopeNone">全清除</button></div>
+      </div>
+      <div id="listingScope" role="group" aria-labelledby="scopeTitle">
+        <label><input type="checkbox" value="main" checked> main</label>
+        <label><input type="checkbox" value="situation" checked> 情境</label>
+        <label><input type="checkbox" value="removeBackground" checked> 去背</label>
+        <label><input type="checkbox" value="images" checked> images</label>
+        <label><input type="checkbox" value="images1000" checked> images-1000</label>
+        <label><input type="checkbox" value="all" checked> all</label>
+      </div>
+      <div class="scope-footer"><span id="listingCount" aria-live="polite"></span><button class="pending-confirm-btn" id="listingStart" type="button">開始檢查</button></div>
+    </section>
     <div id="progressArea">
       <div class="progress-label">
         <span id="progressText">分析中…</span>
@@ -786,9 +815,9 @@ function parseFiles(fileList, selected) {
     } else if (subpathParts.length === 1) {
       // Root-level file in product folder
       // 支援單張時用 品號-960all 或 品號-960all_01 兩種命名
-      if (/-960all(_\d+)?\.(?:jpe?g|png)$/i.test(basename)) category = 'all960';
+      if (/-960all(_\d+)?\.[^.]+$/i.test(basename)) category = 'all960';
       // 支援單張時用 品號-all 或 品號-all_01 兩種命名（但排除 960all）
-      else if (/-all(_\d+)?\.(?:jpe?g|png)$/i.test(basename) && !/-960all/i.test(basename)) category = 'all';
+      else if (/-all(_\d+)?\.[^.]+$/i.test(basename) && !/-960all/i.test(basename)) category = 'all';
       else if (/^all-/i.test(basename)) category = 'other';
       else category = 'rootUnknown';
     } else {
@@ -820,8 +849,18 @@ function parseFiles(fileList, selected) {
       const only = [...selected][0];
       category = only === 'main' ? 'mainUnknown' : only === 'all' ? 'rootUnknown' : only;
     }
+    // Preserve the selected scope, but show unmatched image names separately.
+    if (!selected.has(listingGroup(category)) && detached && selected.size === 1 && !folders.length) category = 'rootUnknown';
     const unclassified = ['rootUnknown','unknown'].includes(category);
     if (!selected.has(listingGroup(category)) && !unclassified) continue;
+    const stem = basename.replace(/\.[^.]+$/, '');
+    const patterns = {
+      all: /^.+-all(?:_\d{2,})?$/i, all960: /^.+-960all(?:_\d{2,})?$/i,
+      other: /^all-[a-z0-9~][a-z0-9_~-]*$/i, situation: /^.+-[a-z]+$/,
+      removeBackground: /^.+-(?:1000|1500)$/, images: /^.+_\d{2}$/, images1000: /^.+_\d{2}$/
+    };
+    if (!/^[A-Za-z0-9_~-]+\.[A-Za-z0-9]+$/.test(basename) ||
+        category === 'mainUnknown' || (patterns[category] && !patterns[category].test(stem))) category = 'rootUnknown';
     const key = detached ? '' : productKey;
     addFile(key, detached ? '本次加入的素材' : productName, category, file, basename);
     products[key].selected = selected;
@@ -893,12 +932,27 @@ async function checkProduct(productData, onProgress) {
         ? Array.from(token).reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 96, 0)
         : Number(token);
       if (!number || number > files.length || (!letters && token !== String(number).padStart(2, '0'))) {
+        file.invalidName = true;
         file.errors.push('編號須從第一張起連續排列');
       } else if (seen.has(number)) {
+        file.invalidName = true;
         file.errors.push('同一類別的編號重複');
       }
       seen.add(number);
     }
+  }
+
+  function checkLongSequence(files, suffix) {
+    const groups = new Map();
+    for (const file of files) {
+      const stem = file.name.replace(/\.[^.]+$/, '');
+      const match = suffix.exec(stem);
+      if (!match || !match[1]) continue; // A complete image is checked independently of its split exports.
+      const prefix = stem.slice(0, match.index);
+      if (!groups.has(prefix)) groups.set(prefix, []);
+      groups.get(prefix).push(file);
+    }
+    for (const group of groups.values()) verifySequence(group, suffix);
   }
 
   const sequenceName = { allowGif: true, filename: /_\d{2}\.(?:jpe?g|png|gif)$/i, filenameHint: '品號_01' };
@@ -1015,7 +1069,7 @@ async function checkProduct(productData, onProgress) {
   // ── 最外層 all ────────────────────────────────────
   {
     const files = await checkFiles(cats.all, { exactW: 1000, maxH: 9000, maxKB: 2000 });
-    verifySequence(files, /-all(?:_(\d+))?$/, false, true);
+    checkLongSequence(files, /-all(?:_(\d+))?$/i);
     const genErrors = [];
     if (files.length === 0) genErrors.push('缺少最外層內文圖（品號-all_01）');
     results.push({
@@ -1029,7 +1083,7 @@ async function checkProduct(productData, onProgress) {
   // ── 最外層 960all ─────────────────────────────────
   {
     const files = await checkFiles(cats.all960, { exactW: 960, maxH: 9000, maxKB: 2000 });
-    verifySequence(files, /-960all(?:_(\d+))?$/, false, true);
+    checkLongSequence(files, /-960all(?:_(\d+))?$/i);
     const genErrors = [];
     if (files.length === 0) genErrors.push('缺少最外層內文圖（品號-960all_01）');
     results.push({
@@ -1102,17 +1156,25 @@ async function checkProduct(productData, onProgress) {
 
   // ── 未知根目錄檔案 ────────────────────────────────
   if (cats.rootUnknown.length + cats.unknown.length > 0) {
-    const files = [...cats.rootUnknown, ...cats.unknown].map(({ file, basename }) => ({
-      name: basename, size: file.size, kb: bytesToKB(file.size), w: 0, h: 0,
-      errors: ['無法辨識此檔案用途，請確認位置及命名', ...(/^[A-Za-z0-9_~-]+\.[A-Za-z0-9]+$/.test(basename) ? [] : ['檔名須使用半形英數及規定符號'])]
-    }));
-    results.push({
-      id: 'rootUnknown', label: '無法分類的圖片', tag: 'optional',
-      files, genErrors: [],
-      status: 'fail'
-    });
+    const files = await checkFiles([...cats.rootUnknown, ...cats.unknown], {});
+    results.push({id: 'rootUnknown', label: '偵測到其他檔案', files, status: 'info', genErrors: []});
   }
 
+  const misplaced = [];
+  for (const row of results) {
+    if (row.id === 'rootUnknown') continue;
+    const moved = row.files.filter(file => file.invalidName);
+    if (!moved.length) continue;
+    misplaced.push(...moved);
+    row.files = row.files.filter(file => !file.invalidName);
+    row.status = row.genErrors.length || row.files.some(file => file.errors.length) ? 'fail' :
+      row.files.length ? 'pass' : row.tag === 'required' ? 'missing' : 'skip';
+  }
+  if (misplaced.length) {
+    const other = results.find(row => row.id === 'rootUnknown');
+    if (other) other.files.push(...misplaced);
+    else results.push({id: 'rootUnknown', label: '偵測到其他檔案', files: misplaced, status: 'info', genErrors: []});
+  }
   return results.filter(row => productData.selected.has(listingGroup(row.id)) || row.id === 'rootUnknown');
 
 }
@@ -1144,6 +1206,10 @@ function overallStatus(catResults) {
   return 'pass';
 }
 
+function fileCountLabel(good, bad) {
+  return '【' + good + '張符合規格' + (bad ? '，' + bad + '張不符合規格' : '') + '】';
+}
+
 function renderProduct(productName, catResults, idx) {
   const overall = overallStatus(catResults);
   const card = document.createElement('div');
@@ -1168,45 +1234,21 @@ function renderProduct(productName, catResults, idx) {
     const row = document.createElement('div');
     row.className = 'category-row';
 
-    const hasGenErrors = cat.genErrors && cat.genErrors.length > 0;
-
-    let fileListHtml = '';
-    if (cat.status !== 'pass' && cat.files?.length) {
-      const toShow = cat.files.filter(f => f.errors?.length);
-      if (toShow.length > 0) {
-        fileListHtml = '<div class="file-list">' + toShow.map(f => {
-          const listingSize = f.kb >= 1000 ? (f.kb / 1000).toFixed(3) + ' MB' : f.kb + ' KB';
-          const meta = f.w ? `${f.w}×${f.h}px · ${listingSize}` : listingSize;
-          const errHtml = f.errors.length > 0
-            ? '<div class="file-entry-errors">' + f.errors.map(e => `<div class="error-item">${escapeHtml(e)}</div>`).join('') + '</div>'
-            : '';
-          return `<div class="file-entry">
-            <div class="file-entry-name">${escapeHtml(f.name)}</div>
-            <div class="file-entry-meta">${meta}</div>
-            ${errHtml}
-          </div>`;
-        }).join('') + '</div>';
-      }
-    }
-
-    let bodyContent = '';
-    if (cat.status === 'skip') {
-      bodyContent = `<div class="pass-msg">—（此類別未偵測到檔案）</div>`;
-    } else if (cat.status === 'pass') {
-      const count = cat.files.length;
-      const infoHtml = cat.genInfos && cat.genInfos.length > 0
-        ? cat.genInfos.map(e => `<div class="info-item">${escapeHtml(e)}</div>`).join('')
-        : '';
-      bodyContent = `<div class="pass-msg">&#x2713; ${count} 個檔案，通過自動檢核</div>${infoHtml ? `<div class="cat-errors">${infoHtml}</div>` : ''}`;
-    } else {
-      const genErrHtml = hasGenErrors
-        ? cat.genErrors.map(e => `<div class="error-item">${escapeHtml(e)}</div>`).join('')
-        : '';
-      const genInfoHtml = cat.genInfos && cat.genInfos.length > 0
-        ? cat.genInfos.map(e => `<div class="info-item">${escapeHtml(e)}</div>`).join('')
-        : '';
-      bodyContent = `<div class="cat-errors">${genErrHtml}${genInfoHtml}</div>${fileListHtml}`;
-    }
+    const isOther = cat.id === 'rootUnknown';
+    const bad = cat.files.filter(file => file.errors.length).length;
+    const heading = isOther ? '【偵測到其他檔案】' : fileCountLabel(cat.files.length - bad, bad);
+    const lines = cat.files.map(file => {
+      const state = isOther ? '' : file.errors.length ? '不符合規格 · ' : '符合規格 · ';
+      const dims = file.w && file.h ? file.w + '×' + file.h + ' px' : '尺寸無法讀取';
+      const details = isOther ? [] : file.errors;
+      return '<div class="file-entry"><div class="file-entry-name">' + state + escapeHtml(file.name) +
+        '</div><div class="file-entry-meta">' + dims + ' · ' + file.kb + ' KB</div>' +
+        details.map(msg => '<div class="error-item">' + escapeHtml(msg) + '</div>').join('') + '</div>';
+    }).join('');
+    const bodyContent = '<strong>' + heading + '</strong>' +
+      (cat.genErrors || []).map(msg => '<div class="error-item">' + escapeHtml(msg) + '</div>').join('') +
+      (cat.genInfos || []).map(msg => '<div class="info-item">' + escapeHtml(msg) + '</div>').join('') +
+      (lines ? '<div class="file-list">' + lines + '</div>' : '');
 
     row.innerHTML = `
       <span class="cat-icon">${statusIcon(cat.status)}</span>
@@ -1285,9 +1327,9 @@ async function processFiles(files) {
     document.getElementById('passCount').textContent = totalPass;
     document.getElementById('failCount').textContent = totalFail;
 
-    const checkedFiles = productResults.flatMap(product => product.catResults.flatMap(row => row.files));
+    const checkedFiles = productResults.flatMap(product => product.catResults.filter(row => row.id !== 'rootUnknown').flatMap(row => row.files));
     const goodFiles = checkedFiles.filter(file => !file.errors.length).length;
-    document.getElementById('listingFileCount').textContent = '逐張檢查：沒問題 ' + goodFiles + ' 張／共 ' + checkedFiles.length + ' 張';
+    document.getElementById('listingFileCount').textContent = fileCountLabel(goodFiles, checkedFiles.length - goodFiles);
     for (let i = 0; i < productResults.length; i++) {
       const { name, catResults } = productResults[i];
       const card = renderProduct(name, catResults, i);
@@ -1330,6 +1372,12 @@ const queuePanel = document.getElementById('listingQueue');
 const startListing = document.getElementById('listingStart');
 let readingFolders = 0;
 
+function setListingSelection(checked) {
+  document.querySelectorAll('#listingScope input').forEach(input => { input.checked = checked; });
+  updateListingQueue();
+}
+document.getElementById('scopeAll').addEventListener('click', () => setListingSelection(true));
+document.getElementById('scopeNone').addEventListener('click', () => setListingSelection(false));
 document.getElementById('listingScope').addEventListener('change', updateListingQueue);
 function updateListingQueue() {
   queuePanel.hidden = running || (!readingFolders && !queuedListingFiles.size);
