@@ -2,7 +2,7 @@
 <html lang="zh-TW">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-XDv4jyrja+R90Czu1/uXM/+EMpL3z0MDnx6AcHH1XCE=' 'sha256-pn/pM7ezZfa02XZjfK8GbgqGnbRxQ7f34EI14FT1JL4=' 'sha256-RYXTp1GHzsCKxlRtLbuLqvozwWychzz8lbwQU2q1KnE='; style-src 'unsafe-inline'; img-src blob: data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Kdpd5XHza7HsBuKd9/Su8Q4nLbsza9YzWhpukBGmczo=' 'sha256-pn/pM7ezZfa02XZjfK8GbgqGnbRxQ7f34EI14FT1JL4=' 'sha256-RYXTp1GHzsCKxlRtLbuLqvozwWychzz8lbwQU2q1KnE='; style-src 'unsafe-inline'; img-src blob: data:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>上架素材規範檢查工具</title>
 <style>
@@ -566,7 +566,7 @@
   #listingQueue .scope-footer { padding-top:12px; border-top:1px solid var(--border); color:var(--text-muted); font-size:14px; }
   #listingStart:disabled { opacity:.45; cursor:default; }
 #summary,.summary-stats{flex-wrap:wrap}.ls-row{padding:10px;border-bottom:1px solid #ddd;overflow-wrap:anywhere}.ls-PASS{color:#176343}.ls-WARNING{color:#935900}.ls-ERROR{color:#a62727}.ls-SKIPPED,.ls-UNRECOGNIZED{color:#626262}
-.ls-group{padding:16px;border:1px solid #ddd;border-radius:10px;overflow-wrap:anywhere}.ls-group h3,.ls-group p,.ls-group details{margin-bottom:7px}.ls-group summary{cursor:pointer}.ls-row.ls-ERROR{background:#fff2f1;border-left:4px solid #a62727}.ls-row.ls-WARNING{background:#fff8e9;border-left:4px solid #af7100}.ls-group small{display:block;color:#585858}
+.ls-group{padding:16px;border:1px solid #ddd;border-radius:10px;overflow-wrap:anywhere}.ls-group h3,.ls-group p,.ls-group details{margin-bottom:7px}.ls-group summary{cursor:pointer}.ls-row.ls-ERROR{background:#fff2f1;border-left:4px solid #a62727}.ls-row.ls-WARNING{background:none;color:#5e564b;font-size:.92em;padding-block:7px}.ls-row.ls-WARNING b{font-weight:500}.ls-group small{display:block;color:#585858}
 
 #summary{justify-content:flex-start;padding:clamp(14px,3vw,28px)}
 #listingVerdict{width:100%;font-size:clamp(22px,3vw,30px);color:var(--tone);border-left:5px solid var(--tone);padding-left:12px}
@@ -575,7 +575,7 @@
 .ls-card{font:inherit;text-align:left;background:#fff;border:1px solid #d5dee1;border-radius:10px;padding:12px;color:#283e4b;cursor:pointer}
 .ls-card:hover,.ls-card[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--tone)}
 .ls-card strong{display:block;font-size:26px;font-variant-numeric:tabular-nums;color:var(--tone)}
-.ls-tone-pass{--tone:#186449}.ls-tone-warn{--tone:#8b5800}.ls-tone-error{--tone:#a13030}.ls-tone-neutral{--tone:#52626b}
+.ls-tone-pass{--tone:#186449}.ls-tone-warn{--tone:#6f6558}.ls-tone-error{--tone:#a13030}.ls-tone-neutral{--tone:#52626b}
 .ls-meter{display:flex;height:10px;border-radius:8px;overflow:hidden;background:#e3e8ea}.ls-meter span{background:var(--tone)}
 .ls-legend{display:flex;flex-wrap:wrap;gap:6px 15px;font-size:13px}.ls-legend span::before{content:"";display:inline-block;background:var(--tone);width:9px;height:9px;margin-right:5px;border-radius:3px}
 .ls-group{background:#fff;border-left:5px solid var(--tone)}.ls-badge{display:inline-block;border:1px solid currentColor;border-radius:20px;padding:2px 9px;color:var(--tone);font-size:13px;vertical-align:middle;margin-right:8px}
@@ -809,8 +809,8 @@ function parseListing(file, selected, roots, override) {
     if(kind==='scene') r.seq=Array.from(r.token).reduce((n,c)=>n*26n+BigInt(c.charCodeAt(0)-96),0n);
     if(kind==='long' && (m[3] || location.folder.startsWith('images'))) {
       const choices=ambiguousKinds.filter(k=>selected.has(k));
-      const hint=location.folder==='images'?'content':location.folder==='images-1000'?'square':roots.has(location.root)&&location.root&&!location.folder?'long':null;
-      r.kind=override || (choices.length===1?choices[0]:hint || (m[3]?null:'long'));
+      const hint=location.folder==='images'?'content':location.folder==='images-1000'?'square':roots.has(location.root)&&!location.folder?'long':null;
+      r.kind=override || (hint || (choices.length===1?choices[0]:m[3]?null:'long'));
       if (!r.kind) {
         r.choices=choices;
         if(!choices.length) r.skipped=true;
@@ -970,18 +970,17 @@ function renderListing(){
   heading.textContent=verdict;
   heading.className='ls-tone-'+({'未通過':'error','通過（含提醒）':'warn','通過':'pass'}[verdict]||'neutral');
   const cards=[['已檢測',stats['已檢測'],'CHECKED','neutral','張'],['錯誤圖片',stats['錯誤圖片'],'FILE_ERROR','error','張'],
-    ['單張圖片提醒',stats['單張圖片提醒'],'FILE_WARNING','warn','張'],['群組數量提醒',stats['群組數量提醒'],'GROUP_WARNING','warn','項'],
     ['缺漏項目',stats['缺漏項目'],'MISSING','error','項'],['其他群組錯誤',stats['其他群組錯誤'],'GROUP_ERROR','error','項']];
-  const segments=[['正確',stats['正確（含提醒）']-stats['單張圖片提醒'],'pass'],['提醒',stats['單張圖片提醒'],'warn'],
+  const segments=[['正確',stats['正確（含提醒）'],'pass'],
     ['錯誤',stats['錯誤圖片'],'error'],['無法辨識',stats['無法辨識'],'neutral'],['未檢查',stats['未檢查'],'neutral']];
-  listingEl('listingTotals').innerHTML='<div class="ls-cards">'+cards.map(([label,n,key,tone,unit])=>
+  listingEl('listingTotals').innerHTML='<div class="ls-cards">'+cards.filter(([,n])=>n>0).map(([label,n,key,tone,unit])=>
     '<button type="button" class="ls-card ls-tone-'+tone+'" data-view="'+key+'" aria-pressed="'+(filter===key)+'">'+label+'<strong>'+n+' <small>'+unit+'</small></strong></button>').join('')+
-    '</div><b>匯入 '+rows.length+' 張 · 正確（含提醒） '+stats['正確（含提醒）']+' 張</b><div class="ls-meter" aria-hidden="true">'+
+    '</div><b>匯入 '+rows.length+' 張 · 正確 '+stats['正確（含提醒）']+' 張</b><div class="ls-meter" aria-hidden="true">'+
     segments.filter(([,n])=>n).map(([,n,tone])=>'<span class="ls-tone-'+tone+'" style="flex:'+n+'"></span>').join('')+
-    '</div><div class="ls-legend">'+segments.map(([label,n,tone])=>'<span class="ls-tone-'+tone+'">'+label+' '+n+' 張</span>').join('')+'</div>';
+    '</div><div class="ls-legend">'+segments.filter(([,n])=>n>0).map(([label,n,tone])=>'<span class="ls-tone-'+tone+'">'+label+' '+n+' 張</span>').join('')+'</div>';
   let html='<details><summary>各類別統計</summary>'+listingKinds.map(k=>{
     const values=listingStats(rows.filter(r=>r.kind===k),issues.filter(i=>i.kind===k));
-    return '<p><strong>'+listingRules[k].label+'</strong> ｜ '+Object.entries(values).map(([label,n])=>label+' '+n).join(' · ')+'</p>';
+    return '<p><strong>'+listingRules[k].label+'</strong> ｜ '+Object.entries(values).filter(([,n])=>n>0).map(([label,n])=>label+' '+n).join(' · ')+'</p>';
   }).join('')+'</details>';
   const index=new Map(rows.map((r,i)=>[r,i]));
   function detail(r){
@@ -1040,8 +1039,8 @@ async function processFiles(files){
   const rows=[], roots=new Set();
   for(const file of files){
     const loc=listingPath(file);
-    // A selected category folder has no product prefix; an enclosing product folder does.
-    if(loc.folder && loc.root) roots.add(loc.root);
+    // Category folders can also be siblings of files at the import root.
+    if(loc.folder) roots.add(loc.root);
   }
   try {
     for(const [i,file] of files.entries()){
@@ -1070,7 +1069,7 @@ listingEl('listingTotals').addEventListener('click',event=>{
   if(!card) return;
   listingEl('listingFilter').value=card.dataset.view;
   renderListing();
-  listingEl('listingTotals').querySelector('[data-view="'+card.dataset.view+'"]').focus();
+  listingEl('listingTotals').querySelector('[data-view="'+card.dataset.view+'"]')?.focus();
 });
 listingEl('listingFilter').addEventListener('change',renderListing);
 listingEl('results').addEventListener('change',event=>{
