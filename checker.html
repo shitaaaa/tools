@@ -2,7 +2,7 @@
 <html lang="zh-TW">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-yqiac28yb/aoTcwMWlawi4/hYGbZ2mXIVMrSlXVWCGI=' 'sha256-pn/pM7ezZfa02XZjfK8GbgqGnbRxQ7f34EI14FT1JL4=' 'sha256-RYXTp1GHzsCKxlRtLbuLqvozwWychzz8lbwQU2q1KnE='; style-src 'unsafe-inline'; img-src blob: data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-c9VQq9ReowyCUhuyhVnJd6/M3rBLjTZv+9aPlFno3oE=' 'sha256-pn/pM7ezZfa02XZjfK8GbgqGnbRxQ7f34EI14FT1JL4=' 'sha256-RYXTp1GHzsCKxlRtLbuLqvozwWychzz8lbwQU2q1KnE='; style-src 'unsafe-inline'; img-src blob: data:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>上架素材規範檢查工具</title>
 <style>
@@ -818,7 +818,7 @@ const listingRules = {
   scene: {label:'情境圖', folder:'main/情境/', widths:[1000], square:true, min:51200, max:409600},
   cut: {label:'去背圖', folder:'main/去背/', widths:[1000,1500], square:true, min:51200, max:409600},
   content: {label:'內文圖', folder:'images/', widths:[1000], height:1500, recommendedHeight:1200, count:12, min:204800, max:409600},
-  long: {label:'長條圖（1000）', folder:'商品資料夾最外層', widths:[1000], height:9000, min:0, max:2097152},
+  long: {label:'長條圖（1000）', folder:'商品資料夾最外層', widths:[1000], height:9000, min:0, max:Infinity},
   narrow: {label:'長條圖（960）', folder:'商品資料夾最外層', widths:[960], height:9000, min:0, max:2097152},
   square: {label:'正方形內文圖', folder:'images-1000/', widths:[1000], square:true, count:12, min:0, max:2097152}
 };
@@ -983,7 +983,7 @@ function auditListing(rows,selected,roots) {
       }
       for(const [seq,items] of slots){
         const seen=new Map();
-        if(seq===null && slots.size>1) issue('sequence','ERROR','同品號有多組，每組都須從 01 起編號。',items);
+        if(kind!=='long' && seq===null && slots.size>1) issue('sequence','ERROR','同品號有多組，每組都須從 01 起編號。',items);
         for(const r of items){
           const key=kind==='main'?r.token:kind==='cut'?r.token+'.'+r.ext:
             (kind==='content'||kind==='square')&&r.ext==='gif'?'gif':'image';
