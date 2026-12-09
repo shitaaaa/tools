@@ -580,6 +580,34 @@
 .ls-legend{display:flex;flex-wrap:wrap;gap:6px 15px;font-size:13px}.ls-legend span::before{content:"";display:inline-block;background:var(--tone);width:9px;height:9px;margin-right:5px;border-radius:3px}
 .ls-group{background:#fff;border-left:5px solid var(--tone)}.ls-badge{display:inline-block;border:1px solid currentColor;border-radius:20px;padding:2px 9px;color:var(--tone);font-size:13px;vertical-align:middle;margin-right:8px}
 .ls-row{margin:5px 0}.ls-row small{margin:3px 0}.ls-group details{padding:6px 0}.ls-group summary:focus-visible,.ls-card:focus-visible{outline:3px solid #28618b;outline-offset:2px}
+
+#dropZone {
+  min-height: 200px;
+  padding: 40px 20px;
+}
+#chooseLoose {
+  margin: 20px 0 8px;
+  min-height: 48px;
+  padding: 10px 24px;
+  border-color: #335771;
+  color: #27485d;
+  font-size: 16px;
+  font-weight: 700;
+}
+#clearListingFiles {
+  min-height: 48px;
+  padding: 10px 20px;
+  background: #335771;
+  border-color: #335771;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+}
+#clearListingFiles:hover { background: #27485d; }
+#chooseLoose:focus-visible, #clearListingFiles:focus-visible {
+  outline: 3px solid #28618b;
+  outline-offset: 3px;
+}
 </style>
 </head>
 <body>
@@ -641,7 +669,7 @@
       <strong id="listingVerdict"></strong><div class="summary-stats" id="listingTotals"></div>
       <label>顯示 <select id="listingFilter"><option value="ALL">全部</option><option value="CHECKED">已檢測圖片</option><option value="FILE_ERROR">錯誤圖片</option><option value="FILE_WARNING">單張圖片提醒</option><option value="GROUP_WARNING">群組數量提醒</option><option value="GROUP_ERROR">其他群組錯誤</option><option value="ERROR">只看錯誤</option><option value="WARNING">只看提醒</option><option value="GOOD">只看正確</option><option value="MISSING">只看缺漏</option><option value="UNRECOGNIZED">只看無法辨識</option></select></label>
       <button class="btn-reset" id="resetAppButton">清除檢查結果</button>
-      <button class="btn-reset" id="clearListingFiles">清空並重新匯入</button>
+      <button class="btn-reset" id="clearListingFiles">全部清除並重新匯入</button>
     </div>
     <p class="manual-note"><strong>請人工確認床墊主圖版本、壓標、壓框及內文圖內容。</strong></p>
     <div id="results"></div>
