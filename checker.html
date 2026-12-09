@@ -2,7 +2,7 @@
 <html lang="zh-TW">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Kdpd5XHza7HsBuKd9/Su8Q4nLbsza9YzWhpukBGmczo=' 'sha256-pn/pM7ezZfa02XZjfK8GbgqGnbRxQ7f34EI14FT1JL4=' 'sha256-RYXTp1GHzsCKxlRtLbuLqvozwWychzz8lbwQU2q1KnE='; style-src 'unsafe-inline'; img-src blob: data:; base-uri 'none'; form-action 'none'">
+<meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>上架素材規範檢查工具</title>
 <style>
@@ -585,8 +585,15 @@
   min-height: 200px;
   padding: 40px 20px;
 }
-#chooseLoose {
+#listingImportActions {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
   margin: 20px 0 8px;
+}
+#clearListingFiles { margin-left: auto; }
+#chooseLoose {
   min-height: 48px;
   padding: 10px 24px;
   border-color: #335771;
@@ -638,7 +645,10 @@
     </div>
 
     <input type="file" id="listingLoose" multiple accept="image/*" hidden>
-    <button type="button" class="btn-reset" id="chooseLoose">選擇圖片</button>
+    <div id="listingImportActions">
+      <button type="button" class="btn-reset" id="chooseLoose">選擇圖片</button>
+      <button type="button" class="btn-reset" id="clearListingFiles" hidden>清空已匯入圖片</button>
+    </div>
     <section id="listingQueue" hidden aria-labelledby="scopeTitle">
       <div class="scope-head">
         <h3 id="scopeTitle">檢查範圍 <small>可複選</small></h3>
@@ -668,8 +678,6 @@
     <div id="summary">
       <strong id="listingVerdict"></strong><div class="summary-stats" id="listingTotals"></div>
       <label>顯示 <select id="listingFilter"><option value="ALL">全部</option><option value="CHECKED">已檢測圖片</option><option value="FILE_ERROR">錯誤圖片</option><option value="FILE_WARNING">單張圖片提醒</option><option value="GROUP_WARNING">群組數量提醒</option><option value="GROUP_ERROR">其他群組錯誤</option><option value="ERROR">只看錯誤</option><option value="WARNING">只看提醒</option><option value="GOOD">只看正確</option><option value="MISSING">只看缺漏</option><option value="UNRECOGNIZED">只看無法辨識</option></select></label>
-      <button class="btn-reset" id="resetAppButton">清除檢查結果</button>
-      <button class="btn-reset" id="clearListingFiles">全部清除並重新匯入</button>
     </div>
     <p class="manual-note"><strong>請人工確認床墊主圖版本、壓標、壓框及內文圖內容。</strong></p>
     <div id="results"></div>
@@ -1063,6 +1071,7 @@ async function processFiles(files){
   listingEl('results').innerHTML='';
   listingEl('progressArea').style.display='block';
   listingEl('chooseLoose').hidden=true;
+  listingEl('clearListingFiles').hidden=true;
   listingEl('dropZone').style.display='none';
   const rows=[], roots=new Set();
   for(const file of files){
@@ -1142,6 +1151,8 @@ document.getElementById('scopeAll').addEventListener('click', () => setListingSe
 document.getElementById('scopeNone').addEventListener('click', () => setListingSelection(false));
 document.getElementById('listingScope').addEventListener('change', updateListingQueue);
 function updateListingQueue() {
+  listingEl('clearListingFiles').hidden = running || !queuedListingFiles.size;
+  listingEl('clearListingFiles').disabled = readingFolders > 0;
   queuePanel.hidden = running || (!readingFolders && !queuedListingFiles.size);
   startListing.disabled = !selectedListingGroups().size || running || readingFolders > 0 || !queuedListingFiles.size;
   document.getElementById('listingCount').textContent = readingFolders
@@ -1691,7 +1702,6 @@ customDZ.addEventListener('drop', async e => {
 
 document.querySelectorAll('.tab-btn').forEach(button =>
   button.addEventListener('click', () => switchTab(button.getAttribute('aria-controls'))));
-document.getElementById('resetAppButton').addEventListener('click', resetApp);
 document.getElementById('parseSpecInputButton').addEventListener('click', parseSpecInput);
 document.getElementById('clearPendingButton').addEventListener('click', clearPending);
 document.getElementById('confirmCheckButton').addEventListener('click', confirmCheck);
