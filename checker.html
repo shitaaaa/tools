@@ -2,7 +2,7 @@
 <html lang="zh-TW">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-DrH2Lr22xPMKRcC97Cg5tvzAqquK8B1NwmhQxeuaj5M=' 'sha256-pn/pM7ezZfa02XZjfK8GbgqGnbRxQ7f34EI14FT1JL4=' 'sha256-RYXTp1GHzsCKxlRtLbuLqvozwWychzz8lbwQU2q1KnE='; style-src 'unsafe-inline'; img-src blob: data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-P0heWr0CG6X8bX3q5h7M4kz/0eVJx7HiPy9peCicmic=' 'sha256-pn/pM7ezZfa02XZjfK8GbgqGnbRxQ7f34EI14FT1JL4=' 'sha256-RYXTp1GHzsCKxlRtLbuLqvozwWychzz8lbwQU2q1KnE='; style-src 'unsafe-inline'; img-src blob: data:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>上架素材規範檢查工具</title>
 <style>
@@ -860,6 +860,34 @@ function parseListing(file, selected, roots, override) {
   }
   return r;
 }
+async function listingPixelDimensions(file, format) {
+  if (format === 'gif' || format === 'png') {
+    const data = new DataView(await file.slice(0, 24).arrayBuffer());
+    if (format === 'gif' && data.byteLength >= 10) {
+      return {w:data.getUint16(6,true), h:data.getUint16(8,true)};
+    }
+    if (format === 'png' && data.byteLength === 24 && data.getUint32(12) === 0x49484452) {
+      return {w:data.getUint32(16), h:data.getUint32(20)};
+    }
+  }
+  if (format === 'jpeg') {
+    const data = new DataView(await file.arrayBuffer());
+    for (let offset = 2; offset + 4 <= data.byteLength;) {
+      if (data.getUint8(offset++) !== 0xff) break;
+      while (offset < data.byteLength && data.getUint8(offset) === 0xff) offset++;
+      if (offset + 3 > data.byteLength) break;
+      const marker = data.getUint8(offset++);
+      if (marker === 0xda || marker === 0xd9) break;
+      const length = data.getUint16(offset);
+      if (length < 2 || offset + length > data.byteLength) break;
+      if (marker >= 0xc0 && marker <= 0xcf && ![0xc4,0xc8,0xcc].includes(marker) && length >= 8) {
+        return {w:data.getUint16(offset+5), h:data.getUint16(offset+3)};
+      }
+      offset += length;
+    }
+  }
+  return {w:0,h:0};
+}
 async function listingMetadata(file,r) {
   try {
     const h=new Uint8Array(await file.slice(0,12).arrayBuffer());
@@ -867,7 +895,9 @@ async function listingMetadata(file,r) {
       [137,80,78,71,13,10,26,10].every((b,i)=>h[i]===b)?'png':
       String.fromCharCode(...h.slice(0,3))==='GIF'?'gif':
       String.fromCharCode(...h.slice(8,12))==='WEBP'?'webp':'未知';
-    const dims=await getImageDimensions(file);
+    const decoded=await getImageDimensions(file);
+    if (!decoded.w || !decoded.h) return;
+    const dims=['jpeg','png','gif'].includes(r.format) ? await listingPixelDimensions(file,r.format) : decoded;
     r.w=dims.w; r.h=dims.h;
   } catch { r.format ||= '無法讀取'; }
 }
@@ -878,7 +908,7 @@ function validateListing(r) {
   const rule=listingRules[r.kind];
   if(!/^[A-Za-z0-9_~-]+$/.test(r.sku)||!/[A-Za-z0-9]/.test(r.sku)) r.errors.push('品號「'+r.sku+'」須包含半形英數字，只能搭配 -、_、~。');
   if ((r.kind==='content'||r.kind==='square')&&r.seq===null) r.errors.push('內文圖檔名缺少序號，第一張須加上 _01 或 -01。');
-  const formats=r.kind==='cut'?['png','jpeg']:['jpeg'];
+  const formats=r.kind==='cut'?['png','jpeg']:['content','square'].includes(r.kind)?['jpeg','gif']:['jpeg'];
   if(!formats.includes(r.ext)||r.ext!==r.format) r.errors.push('副檔名 '+r.ext+'，實際格式 '+r.format+'；要求 '+formats.join(' 或 ')+' 且兩者相符。');
   const width=rule.widths.length===1?rule.widths[0]:Number(r.token);
   if(!r.w||!r.h) r.errors.push('圖片無法解碼，請確認原始檔可開啟。');
