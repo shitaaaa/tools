@@ -2,7 +2,7 @@
 <html lang="zh-TW">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-c9VQq9ReowyCUhuyhVnJd6/M3rBLjTZv+9aPlFno3oE=' 'sha256-pn/pM7ezZfa02XZjfK8GbgqGnbRxQ7f34EI14FT1JL4=' 'sha256-RYXTp1GHzsCKxlRtLbuLqvozwWychzz8lbwQU2q1KnE='; style-src 'unsafe-inline'; img-src blob: data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-zjQ6tjKke2PLV7viepuO/bLRdvjsheHISuE3QTH9A/o=' 'sha256-pn/pM7ezZfa02XZjfK8GbgqGnbRxQ7f34EI14FT1JL4=' 'sha256-RYXTp1GHzsCKxlRtLbuLqvozwWychzz8lbwQU2q1KnE='; style-src 'unsafe-inline'; img-src blob: data:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>上架素材規範檢查工具</title>
 <style>
@@ -926,7 +926,11 @@ function validateListing(r) {
   const width=rule.widths.length===1?rule.widths[0]:Number(r.token);
   if(!r.w||!r.h) r.errors.push('圖片無法解碼，請確認原始檔可開啟。');
   else {
-    if(r.w!==width||(rule.square?r.h!==width:r.h>rule.height)) r.errors.push('實際 '+r.w+'×'+r.h+' px，要求寬 '+width+' px、高'+(rule.square?' '+width:'不超過 '+rule.height)+' px。');
+    const heightLimit = r.kind==='long' && r.seq===null ? Infinity : rule.height;
+    const wrongHeight = rule.square ? r.h!==width : r.h>heightLimit;
+    const heightRequirement = rule.square ? '、高 '+width+' px' :
+      Number.isFinite(heightLimit) ? '、高不超過 '+heightLimit+' px' : '';
+    if(r.w!==width||wrongHeight) r.errors.push('實際 '+r.w+'×'+r.h+' px，要求寬 '+width+' px'+heightRequirement+'。');
     if(r.h>rule.recommendedHeight && r.h<=rule.height) r.warnings.push('高度 '+r.h+' px 超過建議的 '+rule.recommendedHeight+' px，仍符合 '+rule.height+' px 以內的規格。');
   }
   if(r.bytes<rule.min||r.bytes>rule.max) r.errors.push('實際 '+listingSize(r.bytes)+'，'+(r.bytes<rule.min?'低於下限 '+listingSize(rule.min):'超過上限 '+listingSize(rule.max))+'。');
