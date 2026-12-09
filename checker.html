@@ -2,7 +2,7 @@
 <html lang="zh-TW">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-P0heWr0CG6X8bX3q5h7M4kz/0eVJx7HiPy9peCicmic=' 'sha256-pn/pM7ezZfa02XZjfK8GbgqGnbRxQ7f34EI14FT1JL4=' 'sha256-RYXTp1GHzsCKxlRtLbuLqvozwWychzz8lbwQU2q1KnE='; style-src 'unsafe-inline'; img-src blob: data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-tjqBh00N4eqIfNDvA5tjzWtJsdGmVh7+eN1DB7NPld0=' 'sha256-pn/pM7ezZfa02XZjfK8GbgqGnbRxQ7f34EI14FT1JL4=' 'sha256-RYXTp1GHzsCKxlRtLbuLqvozwWychzz8lbwQU2q1KnE='; style-src 'unsafe-inline'; img-src blob: data:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>上架素材規範檢查工具</title>
 <style>
@@ -972,7 +972,8 @@ function auditListing(rows,selected,roots) {
         const seen=new Map();
         if(seq===null && slots.size>1) issue('sequence','ERROR','同品號有多組，每組都須從 01 起編號。',items);
         for(const r of items){
-          const key=kind==='main'?r.token:kind==='cut'?r.token+'.'+r.ext:'image';
+          const key=kind==='main'?r.token:kind==='cut'?r.token+'.'+r.ext:
+            (kind==='content'||kind==='square')&&r.ext==='gif'?'gif':'image';
           if(!seen.has(key)) seen.set(key,[]);
           seen.get(key).push(r);
         }
