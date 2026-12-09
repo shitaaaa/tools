@@ -2,7 +2,7 @@
 <html lang="zh-TW">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-tjqBh00N4eqIfNDvA5tjzWtJsdGmVh7+eN1DB7NPld0=' 'sha256-pn/pM7ezZfa02XZjfK8GbgqGnbRxQ7f34EI14FT1JL4=' 'sha256-RYXTp1GHzsCKxlRtLbuLqvozwWychzz8lbwQU2q1KnE='; style-src 'unsafe-inline'; img-src blob: data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-yqiac28yb/aoTcwMWlawi4/hYGbZ2mXIVMrSlXVWCGI=' 'sha256-pn/pM7ezZfa02XZjfK8GbgqGnbRxQ7f34EI14FT1JL4=' 'sha256-RYXTp1GHzsCKxlRtLbuLqvozwWychzz8lbwQU2q1KnE='; style-src 'unsafe-inline'; img-src blob: data:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>上架素材規範檢查工具</title>
 <style>
@@ -592,7 +592,15 @@
   flex-wrap: wrap;
   margin: 20px 0 8px;
 }
-#clearListingFiles { margin-left: auto; }
+#listingImportActions { justify-content: flex-start; align-items: center; }
+#listingStart { margin-left: auto; min-height: 48px; }
+#listingResultActions:not([hidden]) {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 20px 0;
+}
+#listingBackTop { margin-left: auto; }
 #chooseLoose {
   min-height: 48px;
   padding: 10px 24px;
@@ -648,6 +656,7 @@
     <div id="listingImportActions">
       <button type="button" class="btn-reset" id="chooseLoose">選擇圖片</button>
       <button type="button" class="btn-reset" id="clearListingFiles" hidden>清空已匯入圖片</button>
+      <button class="pending-confirm-btn" id="listingStart" type="button" disabled>開始檢查</button>
     </div>
     <section id="listingQueue" hidden aria-labelledby="scopeTitle">
       <div class="scope-head">
@@ -663,7 +672,7 @@
         <label><input type="checkbox" value="narrow" checked> 長條圖（960）</label>
         <label><input type="checkbox" value="square" checked> 正方形內文圖</label>
       </div>
-      <div class="scope-footer"><span id="listingCount" aria-live="polite"></span><button class="pending-confirm-btn" id="listingStart" type="button">開始檢查</button></div>
+      <div class="scope-footer"><span id="listingCount" aria-live="polite"></span></div>
     </section>
     <div id="progressArea">
       <div class="progress-label">
@@ -681,6 +690,10 @@
     </div>
     <p class="manual-note"><strong>請人工確認床墊主圖版本、壓標、壓框及內文圖內容。</strong></p>
     <div id="results"></div>
+    <div id="listingResultActions" hidden>
+      <button type="button" class="btn-reset" id="clearListingBottom">清空已匯入圖片</button>
+      <button type="button" class="btn-reset" id="listingBackTop" aria-label="回到頂端" title="回到頂端">↑</button>
+    </div>
 
   </div><!-- /tab-listing -->
 
@@ -1103,6 +1116,8 @@ async function processFiles(files){
   listingEl('progressArea').style.display='block';
   listingEl('chooseLoose').hidden=true;
   listingEl('clearListingFiles').hidden=true;
+  listingEl('listingResultActions').hidden=true;
+  startListing.disabled=true;
   listingEl('dropZone').style.display='none';
   const rows=[], roots=new Set();
   for(const file of files){
@@ -1157,7 +1172,8 @@ function resetApp(){
   listingReport=null;
   listingEl('summary').style.display='none';
   listingEl('results').replaceChildren();
-  startListing.textContent='重新檢查';
+  listingEl('listingResultActions').hidden=true;
+  startListing.textContent='開始檢查';
 }
 // ─── Event listeners ──────────────────────────────────────────────
 const looseInput = document.getElementById('listingLoose');
@@ -1167,9 +1183,19 @@ looseInput.addEventListener('change', () => {
   looseInput.value = '';
 });
 const queuedListingFiles = new Set();
-listingEl('clearListingFiles').addEventListener('click',()=>{
-  queuedListingFiles.clear(); resetApp(); updateListingQueue();
-});
+function goToListingTop() {
+  window.scrollTo(0, 0);
+}
+function clearListingImages() {
+  queuedListingFiles.clear();
+  resetApp();
+  updateListingQueue();
+  goToListingTop();
+  listingEl('chooseLoose').focus({preventScroll:true});
+}
+listingEl('clearListingFiles').addEventListener('click',clearListingImages);
+listingEl('clearListingBottom').addEventListener('click',clearListingImages);
+listingEl('listingBackTop').addEventListener('click',goToListingTop);
 const queuePanel = document.getElementById('listingQueue');
 const startListing = document.getElementById('listingStart');
 let readingFolders = 0;
@@ -1184,6 +1210,8 @@ document.getElementById('listingScope').addEventListener('change', updateListing
 function updateListingQueue() {
   listingEl('clearListingFiles').hidden = running || !queuedListingFiles.size;
   listingEl('clearListingFiles').disabled = readingFolders > 0;
+  listingEl('clearListingBottom').disabled = readingFolders > 0;
+  listingEl('listingResultActions').hidden = running || !listingReport;
   queuePanel.hidden = running || (!readingFolders && !queuedListingFiles.size);
   startListing.disabled = !selectedListingGroups().size || running || readingFolders > 0 || !queuedListingFiles.size;
   document.getElementById('listingCount').textContent = readingFolders
