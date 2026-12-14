@@ -853,7 +853,7 @@ function parseListing(file, selected, roots, override) {
     r.sku=m[1]; r.kind=kind; r.token=m[2].toLowerCase();
     if (m[3]) {
       r.seq=BigInt(m[3]);
-      if (m[3].length<2 || !r.seq) r.errors.push('序號 '+m[3]+' 不符規格，請從 01 開始，至少兩位數。');
+      if (!r.seq) r.errors.push('序號 '+m[3]+' 不符規格，須為大於 0 的整數（例如 _1、_01、-1、-01）。');
     }
     if(kind==='scene') r.seq=Array.from(r.token).reduce((n,c)=>n*26n+BigInt(c.charCodeAt(0)-96),0n);
     if(kind==='long' && (m[3] || location.folder.startsWith('images'))) {
@@ -917,10 +917,21 @@ async function listingMetadata(file,r) {
 function listingSize(bytes) {
   return bytes >= 1048576 ? (bytes / 1048576).toFixed(2)+' MB' : (bytes / 1024).toFixed(2)+' KB';
 }
+function listingSizeError(bytes,rule) {
+  const small=bytes<rule.min, large=bytes>rule.max;
+  if(!small&&!large) return '';
+  const limit=small?rule.min:rule.max;
+  const exact=n=>n.toLocaleString('en-US')+' Bytes';
+  const unit=Number.isFinite(rule.max)&&rule.max>=1048576?1048576:1024;
+  const suffix=unit===1048576?' MB':' KB';
+  const fmt=n=>(n/unit).toFixed(2).replace(/\.?0+$/,'')+suffix;
+  const spec=rule.min>0?fmt(rule.min)+'–'+fmt(rule.max):'不得超過 '+fmt(rule.max);
+  return '檔案'+(small?'過小':'過大')+'：'+fmt(bytes)+'（'+exact(bytes)+'）；規格要求：'+spec+'；'+(small?'不足 ':'超出 ')+exact(Math.abs(bytes-limit))+'。';
+}
 function validateListing(r) {
   const rule=listingRules[r.kind];
   if(!/^[A-Za-z0-9_~-]+$/.test(r.sku)||!/[A-Za-z0-9]/.test(r.sku)) r.errors.push('品號「'+r.sku+'」須包含半形英數字，只能搭配 -、_、~。');
-  if ((r.kind==='content'||r.kind==='square')&&r.seq===null) r.errors.push('內文圖檔名缺少序號，第一張須加上 _01 或 -01。');
+  if ((r.kind==='content'||r.kind==='square')&&r.seq===null) r.errors.push('內文圖檔名缺少序號，第一張須加上 _1、_01、-1 或 -01。');
   const formats=r.kind==='cut'?['png','jpeg']:['content','square'].includes(r.kind)?['jpeg','gif']:['jpeg'];
   if(!formats.includes(r.ext)||r.ext!==r.format) r.errors.push('副檔名 '+r.ext+'，實際格式 '+r.format+'；要求 '+formats.join(' 或 ')+' 且兩者相符。');
   const width=rule.widths.length===1?rule.widths[0]:Number(r.token);
@@ -933,7 +944,8 @@ function validateListing(r) {
     if(r.w!==width||wrongHeight) r.errors.push('實際 '+r.w+'×'+r.h+' px，要求寬 '+width+' px'+heightRequirement+'。');
     if(r.h>rule.recommendedHeight && r.h<=rule.height) r.warnings.push('高度 '+r.h+' px 超過建議的 '+rule.recommendedHeight+' px，仍符合 '+rule.height+' px 以內的規格。');
   }
-  if(r.bytes<rule.min||r.bytes>rule.max) r.errors.push('實際 '+listingSize(r.bytes)+'，'+(r.bytes<rule.min?'低於下限 '+listingSize(rule.min):'超過上限 '+listingSize(rule.max))+'。');
+  const sizeError=listingSizeError(r.bytes,rule);
+  if(sizeError) r.errors.push(sizeError);
 }
 function sceneLabel(n) {
   let s='';
@@ -987,7 +999,7 @@ function auditListing(rows,selected,roots) {
       }
       for(const [seq,items] of slots){
         const seen=new Map();
-        if(kind!=='long' && seq===null && slots.size>1) issue('sequence','ERROR','同品號有多組，每組都須從 01 起編號。',items);
+        if(kind!=='long' && seq===null && slots.size>1) issue('sequence','ERROR','同品號有多組，每組都須從 1 起連續編號。',items);
         for(const r of items){
           const key=kind==='main'?r.token:kind==='cut'?r.token+'.'+r.ext:
             (kind==='content'||kind==='square')&&r.ext==='gif'?'gif':'image';
