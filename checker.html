@@ -82,7 +82,7 @@
   }
   #dropZone input[type="file"] {
     position: absolute; inset: 0; opacity: 0;
-    cursor: pointer; width: 100%; height: 100%;
+    cursor: pointer; width: 100%; height: 100%; pointer-events: none;
   }
   .drop-icon { font-size: 40px; margin-bottom: 12px; display: block; }
   .drop-title {
@@ -1257,34 +1257,47 @@ document.getElementById('fileInput').addEventListener('change', e => {
 });
 
 const dropZone = document.getElementById('dropZone');
-dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+dropZone.addEventListener('click', e=>{ if(e.target.id!=='fileInput'&&!running) document.getElementById('fileInput').click(); });
+dropZone.addEventListener('dragover', (e) => { e.preventDefault(); e.stopPropagation(); if(e.dataTransfer) e.dataTransfer.dropEffect='copy'; dropZone.classList.add('drag-over'); }, true);
 dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
 dropZone.addEventListener('drop', async (e) => {
   e.preventDefault();
+  e.stopPropagation();
   dropZone.classList.remove('drag-over');
   if (running) return;
   readingFolders++;
   updateListingQueue();
   try {
     const files = await readDroppedFiles(e.dataTransfer);
+    const before=queuedListingFiles.size;
     queueListingFiles(files);
+    if(queuedListingFiles.size===before) alert('未讀取到可檢查的圖片，請確認資料夾內有圖片，或使用選擇圖片按鈕。');
   } catch {
     alert('無法讀取資料夾。請重新拖入，或點擊選擇資料夾。');
   } finally {
     readingFolders--;
     updateListingQueue();
   }
-});
+}, true);
 
 function readDroppedFiles(transfer) {
-  const items = Array.from(transfer.items || []).filter(item => item.kind === 'file');
-  if (!items.length) return Promise.resolve(Array.from(transfer.files));
-  return Promise.all(items.map(item => {
-    const entry = item.webkitGetAsEntry?.();
-    if (entry?.isDirectory) return readDirectoryEntry(entry, [entry.name]);
-    const file = item.getAsFile();
-    return file ? [file] : [];
-  })).then(groups => groups.flat());
+  const fallback=Array.from(transfer.files || []);
+  const items=Array.from(transfer.items || []).filter(item=>item.kind==='file');
+  if(!items.length) return Promise.resolve(fallback);
+  // Capture all drag data synchronously before the browser revokes access.
+  const captured=items.map(item=>{
+    let entry=null,file=null;
+    try { entry=item.webkitGetAsEntry?.(); } catch {}
+    try { file=item.getAsFile(); } catch {}
+    return {entry,file};
+  });
+  return Promise.all(captured.map(({entry,file})=>{
+    if(entry?.isDirectory) return readDirectoryEntry(entry,[entry.name]);
+    return file?[file]:[];
+  })).then(groups=>{
+    const files=groups.flat();
+    return files.length?files:fallback;
+  });
 }
 
 async function readDirectoryEntry(dirEntry, pathParts) {
