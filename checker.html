@@ -2,7 +2,7 @@
 <html lang="zh-TW">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hVnctHzMLTpVDhPUAYgtbXlfAbfWpnNqejAbhJil+mw=' 'sha256-pn/pM7ezZfa02XZjfK8GbgqGnbRxQ7f34EI14FT1JL4=' 'sha256-RYXTp1GHzsCKxlRtLbuLqvozwWychzz8lbwQU2q1KnE='; style-src 'unsafe-inline'; img-src blob: data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-KlH0iVWIarbFDFovtUSrFSngkjOYkCR0IB3Rdbcl3+o=' 'sha256-pn/pM7ezZfa02XZjfK8GbgqGnbRxQ7f34EI14FT1JL4=' 'sha256-RYXTp1GHzsCKxlRtLbuLqvozwWychzz8lbwQU2q1KnE='; style-src 'unsafe-inline'; img-src blob: data:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>上架素材規範檢查工具</title>
 <style>
@@ -672,7 +672,7 @@
         <label><input type="checkbox" value="narrow" checked> 長條圖（960）</label>
         <label><input type="checkbox" value="square" checked> 正方形內文圖</label>
       </div>
-      <div class="scope-footer"><span id="listingCount" aria-live="polite"></span></div>
+      <div class="scope-footer"><span id="listingCount" aria-live="polite"></span><p class="rule-hint">依品號檢查勾選類別的必備圖片；情境圖可不提供。</p></div>
     </section>
     <div id="progressArea">
       <div class="progress-label">
@@ -959,24 +959,40 @@ function members(kind,sku,seq) {
   if(kind==='scene') return [sku+'-'+sceneLabel(seq)+'.jpg'];
   return [jpg(sku+(kind==='narrow'?'-960all':'-all'))];
 }
-function auditListing(rows,selected,roots) {
+function auditListing(rows,selected) {
   const products=new Map(), issues=[];
-  function lack(root,sku,kind,name){issues.push({root,sku,kind,type:"missing",severity:"ERROR",name,message:"缺少 "+name+"；建議位置 "+[root,listingRules[kind].folder].filter(Boolean).join("/")});}
+  function lack(root,sku,kind,name){
+    const folder=listingRules[kind].folder;
+    const location=folder==='商品資料夾最外層' ? (root?root+'/':folder) : [root,folder].filter(Boolean).join('/');
+    issues.push({root,sku,kind,type:"missing",severity:"ERROR",name,message:"缺少 "+name+"；建議位置 "+location});
+  }
+  // Identify every recognizable SKU, even if its only imported image is
+  // outside the selected scope. A loose file can join an unambiguous folder
+  // for the same SKU; keep distinct folder roots separate otherwise.
+  const rootsBySku=new Map();
   for(const r of rows){
-    if(!r.kind||!selected.has(r.kind)||!r.sku) continue;
-    const key=JSON.stringify([r.root,r.sku.toLowerCase()]);
+    if(!r.sku||!r.root) continue;
+    const key=r.sku.toLowerCase();
+    if(!rootsBySku.has(key)) rootsBySku.set(key,new Set());
+    rootsBySku.get(key).add(r.root);
+  }
+  for(const r of rows){
+    if(!r.sku) continue;
+    const skuKey=r.sku.toLowerCase(), knownRoots=rootsBySku.get(skuKey);
+    if(!r.root&&!r.file?.webkitRelativePath&&knownRoots?.size===1) r.root=[...knownRoots][0];
+    const key=JSON.stringify([r.root,skuKey]);
     if(!products.has(key)) products.set(key,{root:r.root,sku:r.sku,groups:new Map()});
+    if(!r.kind||!selected.has(r.kind)) continue;
     const groups=products.get(key).groups;
     if(!groups.has(r.kind)) groups.set(r.kind,[]);
     groups.get(r.kind).push(r);
   }
-  const skuCounts=new Map();
-  for(const {root} of products.values()) skuCounts.set(root,(skuCounts.get(root)||0)+1);
   for(const {root,sku,groups} of products.values()){
     for(const kind of selected){
       const group=groups.get(kind)||[];
       if(!group.length){
-        if(kind!=='scene'&&selected.size===listingKinds.length&&root&&roots.has(root)&&skuCounts.get(root)===1){
+        // Each selected category is required per SKU, except optional scenes.
+        if(kind!=='scene'){
           for(const name of members(kind,sku,['content','square'].includes(kind)?1n:null)) lack(root,sku,kind,name);
         }
         continue;
@@ -1111,7 +1127,7 @@ function renderListing(){
     const tone=({ERROR:'error',WARNING:'warn',PASS:'pass'})[status]||'neutral';
     const counts=listingStats(g.rows,g.issues);
     html+='<section class="ls-group ls-tone-'+tone+'"><h3><span class="ls-badge">'+listingLabels[status]+'</span>'+(listingRules[g.kind]?.label||'無法辨識的檔案')+' · '+esc(g.sku||'品號未知')+'</h3>'+
-      (g.root?'<small>'+esc(g.root)+'</small>':'')+'<p>共 '+g.rows.length+' 張 · 正確（含提醒） '+counts['正確（含提醒）']+' · 單張提醒 '+counts['單張圖片提醒']+' · 錯誤圖片 '+counts['錯誤圖片']+'</p>';
+      (g.root?'<small>'+esc(g.root)+'</small>':'')+'<p>共 '+g.rows.length+' 張 · 正確（含提醒） '+counts['正確（含提醒）']+' · 單張提醒 '+counts['單張圖片提醒']+' · 錯誤圖片 '+counts['錯誤圖片']+(counts['缺漏項目']?' · 缺漏 '+counts['缺漏項目']+' 項':'')+'</p>';
     for(const issue of relevant) html+='<div class="ls-row ls-'+issue.severity+'"><b>群組'+listingLabels[issue.severity]+'</b>　'+esc(issue.message)+
       (issue.files||[]).map(r=>'<small>'+esc(r.path)+'</small>').join('')+'</div>';
     html+=visible.filter(r=>r.status!=='PASS').map(detail).join('');
@@ -1149,7 +1165,7 @@ async function processFiles(files){
       rows.push(r);
       setProgress((i+1)/files.length,'已處理 '+(i+1)+' / '+files.length+' 張');
     }
-    const issues=auditListing(rows,selected,roots);
+    const issues=auditListing(rows,selected);
     for(const r of rows) r.status=listingStatus(r,selected);
     listingReport={rows,issues,selected};
     listingEl('listingFilter').value='ALL';
